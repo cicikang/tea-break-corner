@@ -3,11 +3,12 @@
 
   const PLUGIN_ID = 'tea-break-corner';
   const PLUGIN_NAME = '茶歇角';
-  const PLUGIN_VERSION = '1.1.1';
+  const PLUGIN_VERSION = '1.1.2';
   const STORAGE_KEY = 'tbc_state_v1';
   const IDB_NAME = 'tbc_novel_cache_v1';
   const IDB_STORE = 'novels';
   const ROOT_ID = 'tbc-root';
+  const TOPBAR_DRAWER_ID = 'tbc-topbar-drawer';
   const TOPBAR_BTN_ID = 'tbc-entry-topbar';
   const QR_BTN_ID = 'tbc-entry-qr';
   const QR_SLOT_ID = 'tbc-qr-slot';
@@ -17,6 +18,11 @@
   const EXT_PANEL_ID = 'tbc-ext-settings-panel';
 
   const CHANGELOG = [
+    {
+      version: '1.1.2',
+      date: '2026-12-11',
+      notes: '全面适配酒馆原生外观与第三方美化主题：扩展设置面板改用标准 .inline-drawer 折叠抽屉结构并修复操作按钮文字竖排挤压问题；顶部状态栏入口改用原生 .drawer > .drawer-toggle > .drawer-icon 结构并同步 openIcon/closedIcon 高亮态。',
+    },
     {
       version: '1.1.1',
       date: '2026-12-11',
@@ -868,7 +874,17 @@
     bindFloatDragAndResize();
   }
 
+  function syncTopbarActiveState() {
+    const icon = document.getElementById(TOPBAR_BTN_ID);
+    if (!icon) return;
+    const active = Boolean(runtime.isOpen && !runtime.collapsed);
+    icon.classList.toggle('openIcon', active);
+    icon.classList.toggle('closedIcon', !active);
+  }
+
   function removeTopbarButton() {
+    const drawer = document.getElementById(TOPBAR_DRAWER_ID);
+    if (drawer && drawer.parentNode) drawer.parentNode.removeChild(drawer);
     const el = document.getElementById(TOPBAR_BTN_ID);
     if (el && el.parentNode) el.parentNode.removeChild(el);
   }
@@ -895,19 +911,37 @@
       document.getElementById('rightSendForm');
     if (!topHolder) return false;
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = TOPBAR_BTN_ID;
-    btn.className = 'tbc-topbar-btn interactable';
-    btn.title = '茶歇角 · 浮窗小说书架';
-    btn.setAttribute('aria-label', '打开或收起茶歇角小说书架');
-    btn.innerHTML = ICONS.book;
-    btn.addEventListener('click', (e) => {
+    // 严格复用酒馆原生顶部栏结构：.drawer > .drawer-toggle > .drawer-icon.closedIcon.interactable
+    const drawer = document.createElement('div');
+    drawer.id = TOPBAR_DRAWER_ID;
+    drawer.className = 'drawer';
+
+    const toggle = document.createElement('div');
+    toggle.className = 'drawer-toggle';
+
+    const icon = document.createElement('div');
+    icon.id = TOPBAR_BTN_ID;
+    icon.className = 'drawer-icon closedIcon interactable';
+    icon.title = '茶歇角 · 浮窗小说书架';
+    icon.setAttribute('role', 'button');
+    icon.setAttribute('tabindex', '0');
+    icon.setAttribute('aria-label', '打开或收起茶歇角小说书架');
+    icon.innerHTML = ICONS.book;
+
+    const onTrigger = (e) => {
       e.preventDefault();
       e.stopPropagation();
       toggleModal();
+    };
+    toggle.addEventListener('click', onTrigger);
+    icon.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') onTrigger(e);
     });
-    topHolder.appendChild(btn);
+
+    toggle.appendChild(icon);
+    drawer.appendChild(toggle);
+    topHolder.appendChild(drawer);
+    syncTopbarActiveState();
     return true;
   }
 
@@ -1116,35 +1150,62 @@
       document.getElementById('extensions_settings');
     if (!container) return;
 
+    // 严格复用酒馆标准扩展折叠抽屉结构 (.inline-drawer)，与其它扩展模块完全保持同一美化风格
     const panel = document.createElement('div');
     panel.id = EXT_PANEL_ID;
-    panel.className = 'tbc-ext-panel';
+    panel.className = 'inline-drawer';
     panel.innerHTML = [
-      '<div class="tbc-ext-header">',
-      '  <span class="tbc-ext-title">' + ICONS.book + '<span>' + PLUGIN_NAME + '</span></span>',
-      '  <span class="tbc-ext-ver">v' + PLUGIN_VERSION + '</span>',
+      '<div class="inline-drawer-toggle inline-drawer-header">',
+      '  <b class="tbc-ext-header-title">' + PLUGIN_NAME + '<span class="tbc-ext-ver">v' + PLUGIN_VERSION + '</span></b>',
+      '  <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>',
       '</div>',
-      '<div class="tbc-ext-row">',
-      '  <label class="tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-topbar" /><span>显示在顶部状态栏</span></label>',
-      '  <label class="tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-qra" /><span>显示在 QR助手 中</span></label>',
-      '  <label class="tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-qr" /><span>原生 Quick Reply 栏</span></label>',
+      '<div class="inline-drawer-content tbc-ext-content" style="display:none;">',
+      '  <div class="tbc-ext-checks">',
+      '    <label class="checkbox_label tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-topbar" /><span>显示在顶部状态栏</span></label>',
+      '    <label class="checkbox_label tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-qra" /><span>显示在 QR助手 中</span></label>',
+      '    <label class="checkbox_label tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-qr" /><span>原生 Quick Reply 栏</span></label>',
+      '  </div>',
+      '  <div class="tbc-ext-row">',
+      '    <span class="tbc-ext-label">窗口形态</span>',
+      '    <select id="tbc-ext-mode-select" class="text_pole" style="width:auto;min-width:128px;margin:0;">',
+      '      <option value="float">浮窗模式（推荐）</option>',
+      '      <option value="modal">居中大窗</option>',
+      '    </select>',
+      '  </div>',
+      '  <div class="tbc-ext-actions">',
+      '    <div id="tbc-ext-open-btn" class="menu_button menu_button_icon interactable" role="button" tabindex="0">打开小说书架</div>',
+      '    <div id="tbc-ext-reset-pos-btn" class="menu_button menu_button_icon interactable" role="button" tabindex="0">重置浮窗位置</div>',
+      '    <div id="tbc-ext-reset-btn" class="menu_button menu_button_icon interactable" role="button" tabindex="0">恢复默认外观</div>',
+      '  </div>',
+      '  <div class="tbc-ext-tip">已接入 QR助手第三方 API（分组「茶歇角」），也支持指令 <code>/tbc</code> 直接呼出。</div>',
       '</div>',
-      '<div class="tbc-ext-row">',
-      '  <span class="tbc-ext-label">窗口形态</span>',
-      '  <select id="tbc-ext-mode-select" class="text_pole" style="width:auto;min-width:120px;margin:0;">',
-      '    <option value="float">浮窗模式（推荐）</option>',
-      '    <option value="modal">居中大窗</option>',
-      '  </select>',
-      '</div>',
-      '<div class="tbc-ext-actions">',
-      '  <button type="button" id="tbc-ext-open-btn" class="menu_button">打开小说书架</button>',
-      '  <button type="button" id="tbc-ext-reset-pos-btn" class="menu_button">重置浮窗位置</button>',
-      '  <button type="button" id="tbc-ext-reset-btn" class="menu_button">恢复默认外观</button>',
-      '</div>',
-      '<div class="tbc-ext-tip">已接入 QR助手第三方 API（分组「茶歇角」），同时支持指令 <code>/tbc</code> 直接呼出。</div>',
     ].join('\n');
 
     container.appendChild(panel);
+
+    // 兜底折叠逻辑：若酒馆原生已通过全局委托展开/收起，则不重复触发；若未接管则自动展开/收起
+    const toggleEl = panel.querySelector('.inline-drawer-toggle');
+    const iconEl = panel.querySelector('.inline-drawer-icon');
+    const contentEl = panel.querySelector('.inline-drawer-content');
+    if (toggleEl && iconEl && contentEl) {
+      let hadDownBeforeClick = true;
+      toggleEl.addEventListener('pointerdown', () => {
+        hadDownBeforeClick = iconEl.classList.contains('down');
+      });
+      toggleEl.addEventListener('click', () => {
+        setTimeout(() => {
+          if (iconEl.classList.contains('down') === hadDownBeforeClick) {
+            const willOpen = hadDownBeforeClick;
+            iconEl.classList.toggle('down', !willOpen);
+            iconEl.classList.toggle('up', willOpen);
+            iconEl.classList.toggle('fa-circle-chevron-down', !willOpen);
+            iconEl.classList.toggle('fa-circle-chevron-up', willOpen);
+            contentEl.style.display = willOpen ? 'block' : 'none';
+          }
+        }, 60);
+      });
+    }
+
     syncExtSettingsUI();
 
     document.getElementById('tbc-ext-chk-topbar')?.addEventListener('change', (e) => {
@@ -1702,6 +1763,7 @@
     updateReplyBannerUI();
     root.classList.add('tbc-open');
     applyWindowGeometry();
+    syncTopbarActiveState();
 
     if (runtime.view === 'reader' && state.books.some((b) => b.id === runtime.currentBookId)) {
       renderHeader();
@@ -1726,6 +1788,7 @@
       root.classList.remove('tbc-open');
       root.classList.remove('tbc-collapsed');
     }
+    syncTopbarActiveState();
   }
 
   function toggleModal() {
@@ -2101,6 +2164,7 @@
           if (runtime.collapsed) closeOverlays();
           applyAppearanceVars();
           renderHeader();
+          syncTopbarActiveState();
           break;
         case 'toggle-window-mode':
           setWindowMode(state.windowMode === 'float' ? 'modal' : 'float');

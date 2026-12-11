@@ -1,47 +1,30 @@
 /* ==========================================================================
-   茶歇角 (tea-break-corner) v1.1.1
+   茶歇角 (tea-break-corner) v1.1.2
    浮窗模式 + 毛玻璃材质 + 外观深度自定义 + 顶部栏与 Quick Reply 双入口
    全部样式使用 tbc- 前缀隔离，不污染酒馆原生样式
    ========================================================================== */
 
-/* --- 顶部状态栏入口按钮 --- */
-.tbc-topbar-btn {
-  position: relative;
+/* --- 顶部状态栏入口（原生 .drawer > .drawer-toggle > .drawer-icon 结构，自动继承主题美化） --- */
+#tbc-topbar-drawer.drawer {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 4px;
-  margin: 0 2px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--SmartThemeBodyColor, #dcdcdc);
-  opacity: 0.8;
+}
+
+#tbc-entry-topbar.drawer-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
-  transition: opacity 0.18s ease, background-color 0.18s ease, transform 0.15s ease;
-  flex-shrink: 0;
-  box-sizing: border-box;
-  vertical-align: middle;
+  line-height: 1;
 }
 
-.tbc-topbar-btn:hover,
-.tbc-topbar-btn:focus-visible {
-  opacity: 1;
-  background: rgba(255, 255, 255, 0.1);
-  outline: none;
-}
-
-.tbc-topbar-btn:active {
-  transform: scale(0.94);
-}
-
-.tbc-topbar-btn svg {
-  width: 19px;
-  height: 19px;
+#tbc-entry-topbar.drawer-icon svg {
+  width: 1.05em;
+  height: 1.05em;
   display: block;
   pointer-events: none;
+  stroke: currentColor;
 }
 
 /* --- Quick Reply 栏目入口按钮与兼容挂载槽 --- */
@@ -124,74 +107,76 @@
   flex-shrink: 0;
 }
 
-/* --- 扩展设置页内的控制卡片 --- */
-.tbc-ext-panel {
-  padding: 10px 12px;
-  margin: 6px 0;
-  border-radius: 8px;
-  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
-  background: rgba(0, 0, 0, 0.12);
+/* --- 扩展设置页（原生 .inline-drawer 折叠抽屉结构，完全继承酒馆美化主题） --- */
+#tbc-ext-settings-panel .tbc-ext-content {
+  padding: 8px 6px 10px;
 }
 
-.tbc-ext-header {
-  display: flex;
+#tbc-ext-settings-panel .tbc-ext-header-title {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 6px;
+}
+
+#tbc-ext-settings-panel .tbc-ext-ver {
+  font-size: 0.82em;
+  font-weight: normal;
+  opacity: 0.65;
+  margin-left: 4px;
+}
+
+#tbc-ext-settings-panel .tbc-ext-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin-bottom: 10px;
 }
 
-.tbc-ext-title {
+#tbc-ext-settings-panel .tbc-ext-check {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-weight: 600;
-  font-size: 14px;
+  gap: 8px;
+  margin: 0;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
-.tbc-ext-title svg {
-  width: 16px;
-  height: 16px;
-}
-
-.tbc-ext-ver {
-  font-size: 11px;
-  opacity: 0.65;
-}
-
-.tbc-ext-row {
+#tbc-ext-settings-panel .tbc-ext-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 8px;
+  margin: 8px 0;
   flex-wrap: wrap;
 }
 
-.tbc-ext-label {
+#tbc-ext-settings-panel .tbc-ext-label {
   font-size: 13px;
   opacity: 0.9;
 }
 
-.tbc-ext-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.tbc-ext-actions {
+#tbc-ext-settings-panel .tbc-ext-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
   margin-top: 10px;
 }
 
-.tbc-ext-tip {
-  margin-top: 8px;
-  font-size: 11.5px;
+#tbc-ext-settings-panel .tbc-ext-actions .menu_button {
+  width: auto !important;
+  min-width: max-content;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 5px 12px;
+  margin: 0;
+}
+
+#tbc-ext-settings-panel .tbc-ext-tip {
+  margin-top: 10px;
+  font-size: 12px;
   opacity: 0.72;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
 /* --- 根容器与外观自定义 CSS 变量 --- */
