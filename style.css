@@ -1,0 +1,1006 @@
+/* ==========================================================================
+   茶歇角 (tea-break-corner) v1.0.0
+   全部样式使用 tbc- 前缀隔离，不污染酒馆原生样式
+   ========================================================================== */
+
+/* --- 顶部栏入口按钮 --- */
+.tbc-topbar-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  margin: 0 2px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--SmartThemeBodyColor, #dcdcdc);
+  opacity: 0.78;
+  cursor: pointer;
+  transition: opacity 0.18s ease, background-color 0.18s ease, transform 0.15s ease;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  vertical-align: middle;
+}
+
+.tbc-topbar-btn:hover,
+.tbc-topbar-btn:focus-visible {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+
+.tbc-topbar-btn:active {
+  transform: scale(0.94);
+}
+
+.tbc-topbar-btn svg {
+  width: 19px;
+  height: 19px;
+  display: block;
+  pointer-events: none;
+}
+
+/* --- 快捷回复栏入口按钮 --- */
+.tbc-qr-btn {
+  position: relative;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 10px !important;
+  min-height: 28px;
+  font-size: 12.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tbc-qr-btn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+/* --- 扩展设置页内的控制卡片 --- */
+.tbc-ext-panel {
+  padding: 10px 12px;
+  margin: 6px 0;
+  border-radius: 8px;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.tbc-ext-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.tbc-ext-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.tbc-ext-title svg {
+  width: 16px;
+  height: 16px;
+}
+
+.tbc-ext-ver {
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+.tbc-ext-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.tbc-ext-label {
+  font-size: 13px;
+  opacity: 0.9;
+}
+
+.tbc-ext-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+/* --- 根容器与主题变量 --- */
+#tbc-root {
+  --tbc-bg: #181a1f;
+  --tbc-surface: #21242c;
+  --tbc-surface-2: #292d37;
+  --tbc-border: rgba(255, 255, 255, 0.09);
+  --tbc-text: #dce0e8;
+  --tbc-text-muted: #8d96a6;
+  --tbc-accent: #c8a87b;
+  --tbc-accent-bg: rgba(200, 168, 123, 0.14);
+  --tbc-danger: #d96b6b;
+  --tbc-danger-bg: rgba(217, 107, 107, 0.14);
+  --tbc-ok: #78b795;
+  --tbc-ok-bg: rgba(120, 183, 149, 0.16);
+  --tbc-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  --tbc-font-size: 16px;
+  --tbc-line-height: 1.8;
+
+  position: fixed;
+  inset: 0;
+  z-index: 2000100;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+}
+
+#tbc-root.tbc-open {
+  display: flex;
+}
+
+#tbc-root[data-theme="sepia"] {
+  --tbc-bg: #f4ecd8;
+  --tbc-surface: #ebe1c8;
+  --tbc-surface-2: #e2d5b7;
+  --tbc-border: rgba(74, 58, 41, 0.14);
+  --tbc-text: #382e24;
+  --tbc-text-muted: #7b6a56;
+  --tbc-accent: #9b6a3b;
+  --tbc-accent-bg: rgba(155, 106, 59, 0.13);
+  --tbc-danger: #b84a4a;
+  --tbc-danger-bg: rgba(184, 74, 74, 0.12);
+  --tbc-ok: #3f7d5c;
+  --tbc-ok-bg: rgba(63, 125, 92, 0.14);
+  --tbc-shadow: 0 20px 56px rgba(45, 34, 22, 0.28);
+}
+
+#tbc-root[data-theme="light"] {
+  --tbc-bg: #f7f8fa;
+  --tbc-surface: #ffffff;
+  --tbc-surface-2: #eef1f5;
+  --tbc-border: rgba(25, 33, 46, 0.10);
+  --tbc-text: #22272f;
+  --tbc-text-muted: #6c7788;
+  --tbc-accent: #4c7c68;
+  --tbc-accent-bg: rgba(76, 124, 104, 0.12);
+  --tbc-danger: #c74f4f;
+  --tbc-danger-bg: rgba(199, 79, 79, 0.11);
+  --tbc-ok: #357c59;
+  --tbc-ok-bg: rgba(53, 124, 89, 0.13);
+  --tbc-shadow: 0 20px 56px rgba(15, 23, 42, 0.22);
+}
+
+#tbc-root *,
+#tbc-root *::before,
+#tbc-root *::after {
+  box-sizing: border-box;
+}
+
+/* 遮罩层 */
+.tbc-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 10, 14, 0.62);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: tbc-fade-in 0.18s ease forwards;
+}
+
+/* 居中主弹窗 */
+.tbc-modal {
+  position: relative;
+  z-index: 1;
+  width: min(760px, 94vw);
+  height: min(86vh, 840px);
+  max-height: 92dvh;
+  background: var(--tbc-bg);
+  color: var(--tbc-text);
+  border: 1px solid var(--tbc-border);
+  border-radius: 14px;
+  box-shadow: var(--tbc-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: tbc-pop-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+@keyframes tbc-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes tbc-pop-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes tbc-slide-down {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes tbc-pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+/* --- 顶栏 --- */
+.tbc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  min-height: 52px;
+  background: var(--tbc-surface);
+  border-bottom: 1px solid var(--tbc-border);
+  flex-shrink: 0;
+}
+
+.tbc-header-left,
+.tbc-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tbc-header-left {
+  flex: 1;
+}
+
+.tbc-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tbc-text);
+  white-space: nowrap;
+}
+
+.tbc-brand svg {
+  width: 18px;
+  height: 18px;
+  color: var(--tbc-accent);
+  flex-shrink: 0;
+}
+
+.tbc-header-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--tbc-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.tbc-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tbc-text);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+  flex-shrink: 0;
+}
+
+.tbc-icon-btn:hover {
+  background: var(--tbc-surface-2);
+}
+
+.tbc-icon-btn:active {
+  transform: scale(0.96);
+}
+
+.tbc-icon-btn.tbc-active {
+  background: var(--tbc-accent-bg);
+  color: var(--tbc-accent);
+  border-color: var(--tbc-accent);
+}
+
+.tbc-icon-btn svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.tbc-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--tbc-accent);
+  border-radius: 8px;
+  background: var(--tbc-accent-bg);
+  color: var(--tbc-accent);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.16s ease, transform 0.12s ease, background-color 0.16s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tbc-primary-btn:hover {
+  opacity: 0.92;
+}
+
+.tbc-primary-btn:active {
+  transform: scale(0.97);
+}
+
+.tbc-primary-btn svg {
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+}
+
+/* --- AI 回复完成轻提醒条（绝不打断阅读） --- */
+.tbc-reply-banner {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--tbc-ok-bg);
+  border-bottom: 1px solid var(--tbc-border);
+  color: var(--tbc-ok);
+  font-size: 13px;
+  flex-shrink: 0;
+  animation: tbc-slide-down 0.22s ease forwards;
+}
+
+.tbc-reply-banner.tbc-show {
+  display: flex;
+}
+
+.tbc-reply-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.tbc-reply-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tbc-ok);
+  flex-shrink: 0;
+  animation: tbc-pulse-dot 1.8s ease-in-out infinite;
+}
+
+.tbc-reply-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tbc-reply-go {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--tbc-ok);
+  background: transparent;
+  color: var(--tbc-ok);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tbc-reply-go:hover {
+  background: var(--tbc-ok-bg);
+}
+
+.tbc-reply-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tbc-ok);
+  opacity: 0.8;
+  cursor: pointer;
+}
+
+.tbc-reply-dismiss:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.tbc-reply-dismiss svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* --- 内部轻量提示条 (Toast) --- */
+.tbc-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translate(-50%, 10px);
+  z-index: 40;
+  max-width: 88%;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--tbc-surface-2);
+  color: var(--tbc-text);
+  border: 1px solid var(--tbc-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.tbc-toast.tbc-show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* --- 主体视图容器 --- */
+.tbc-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* --- 书架视图 --- */
+.tbc-shelf-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.tbc-shelf-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.tbc-shelf-hint {
+  font-size: 12.5px;
+  color: var(--tbc-text-muted);
+}
+
+.tbc-book-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tbc-book-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  border-radius: 10px;
+  background: var(--tbc-surface);
+  border: 1px solid var(--tbc-border);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.tbc-book-card:hover {
+  border-color: var(--tbc-accent);
+}
+
+.tbc-book-main {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.tbc-book-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.tbc-book-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tbc-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tbc-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tbc-badge-sync {
+  background: var(--tbc-ok-bg);
+  color: var(--tbc-ok);
+}
+
+.tbc-badge-local {
+  background: var(--tbc-accent-bg);
+  color: var(--tbc-accent);
+}
+
+.tbc-book-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 12px;
+  color: var(--tbc-text-muted);
+}
+
+.tbc-book-chapter {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tbc-book-bar {
+  margin-top: 8px;
+  width: 100%;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--tbc-surface-2);
+  overflow: hidden;
+}
+
+.tbc-book-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--tbc-accent);
+}
+
+.tbc-book-ops {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.tbc-danger-btn:hover {
+  background: var(--tbc-danger-bg) !important;
+  color: var(--tbc-danger) !important;
+}
+
+/* 空书架引导 */
+.tbc-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 52px 20px;
+  border-radius: 12px;
+  border: 1px dashed var(--tbc-border);
+  background: var(--tbc-surface);
+  color: var(--tbc-text-muted);
+}
+
+.tbc-empty svg {
+  width: 40px;
+  height: 40px;
+  color: var(--tbc-accent);
+  opacity: 0.78;
+  margin-bottom: 12px;
+}
+
+.tbc-empty-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tbc-text);
+  margin-bottom: 6px;
+}
+
+.tbc-empty-desc {
+  font-size: 13px;
+  line-height: 1.6;
+  max-width: 340px;
+  margin-bottom: 16px;
+}
+
+.tbc-shelf-footer {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--tbc-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--tbc-text-muted);
+}
+
+/* --- 阅读视图 --- */
+.tbc-reader-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tbc-reader-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 22px 28px 40px;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.tbc-chapter-heading {
+  font-size: calc(var(--tbc-font-size) + 4px);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--tbc-text);
+  margin: 0 0 18px 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--tbc-border);
+}
+
+.tbc-chapter-content {
+  font-size: var(--tbc-font-size);
+  line-height: var(--tbc-line-height);
+  color: var(--tbc-text);
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.tbc-chapter-content p {
+  margin: 0 0 0.85em 0;
+  text-indent: 2em;
+}
+
+.tbc-chapter-content p:last-child {
+  margin-bottom: 0;
+}
+
+.tbc-reader-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 60px 20px;
+  color: var(--tbc-text-muted);
+  font-size: 13.5px;
+  text-align: center;
+}
+
+/* 阅读底栏 */
+.tbc-reader-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  min-height: 48px;
+  background: var(--tbc-surface);
+  border-top: 1px solid var(--tbc-border);
+  flex-shrink: 0;
+}
+
+.tbc-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--tbc-border);
+  background: var(--tbc-surface-2);
+  color: var(--tbc-text);
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tbc-nav-btn:hover:not(:disabled) {
+  border-color: var(--tbc-accent);
+  color: var(--tbc-accent);
+}
+
+.tbc-nav-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.tbc-nav-btn svg {
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+}
+
+.tbc-progress-label {
+  font-size: 12px;
+  color: var(--tbc-text-muted);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* --- 抽屉 / 弹层（目录 & 设置） --- */
+.tbc-drawer-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(0, 0, 0, 0.38);
+  display: none;
+}
+
+.tbc-drawer-mask.tbc-show {
+  display: block;
+}
+
+.tbc-toc-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 25;
+  width: min(320px, 84%);
+  background: var(--tbc-surface);
+  border-right: 1px solid var(--tbc-border);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(-102%);
+  transition: transform 0.2s ease;
+}
+
+.tbc-toc-drawer.tbc-show {
+  transform: translateX(0);
+}
+
+.tbc-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--tbc-border);
+  font-size: 14px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.tbc-toc-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.tbc-toc-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  margin-bottom: 2px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tbc-text);
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tbc-toc-item:hover {
+  background: var(--tbc-surface-2);
+}
+
+.tbc-toc-item.tbc-current {
+  background: var(--tbc-accent-bg);
+  color: var(--tbc-accent);
+  font-weight: 600;
+}
+
+/* 设置面板 */
+.tbc-settings-panel {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 26;
+  width: min(300px, calc(100% - 20px));
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--tbc-surface);
+  border: 1px solid var(--tbc-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  display: none;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.tbc-settings-panel.tbc-show {
+  display: flex;
+  animation: tbc-slide-down 0.16s ease forwards;
+}
+
+.tbc-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.tbc-setting-label {
+  color: var(--tbc-text-muted);
+  white-space: nowrap;
+}
+
+.tbc-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tbc-step-btn {
+  width: 30px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--tbc-border);
+  background: var(--tbc-surface-2);
+  color: var(--tbc-text);
+  font-size: 14px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tbc-step-btn:hover {
+  border-color: var(--tbc-accent);
+  color: var(--tbc-accent);
+}
+
+.tbc-step-val {
+  min-width: 42px;
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tbc-seg-group {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--tbc-surface-2);
+  border: 1px solid var(--tbc-border);
+  gap: 2px;
+}
+
+.tbc-seg-btn {
+  padding: 4px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tbc-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tbc-seg-btn.tbc-active {
+  background: var(--tbc-surface);
+  color: var(--tbc-accent);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+.tbc-setting-divider {
+  height: 1px;
+  background: var(--tbc-border);
+}
+
+.tbc-reset-link {
+  align-self: flex-end;
+  border: none;
+  background: transparent;
+  color: var(--tbc-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 4px;
+  text-decoration: underline;
+}
+
+.tbc-reset-link:hover {
+  color: var(--tbc-text);
+}
+
+/* 隐藏文件选择器 */
+.tbc-file-input {
+  display: none !important;
+}
+
+/* 移动端适配 */
+@media (max-width: 640px) {
+  .tbc-modal {
+    width: 96vw;
+    height: 90dvh;
+    border-radius: 12px;
+  }
+
+  .tbc-header {
+    padding: 8px 10px;
+    min-height: 48px;
+  }
+
+  .tbc-shelf-view {
+    padding: 12px;
+  }
+
+  .tbc-reader-scroll {
+    padding: 16px 16px 34px;
+  }
+
+  .tbc-reader-footer {
+    padding: 8px 10px;
+  }
+
+  .tbc-book-chapter {
+    max-width: 170px;
+  }
+}

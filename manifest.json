@@ -1,0 +1,15 @@
+{
+  "display_name": "茶歇角",
+  "name": "tea-break-corner",
+  "id": "tea-break-corner",
+  "version": "1.0.0",
+  "type": "extension",
+  "loading_order": 50,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "TeaBreakCorner",
+  "homePage": "",
+  "description": "在等待 AI 回复的空档，随时点开本地小说书架安静阅读；支持跨设备同步、自动记进度与轻提醒。"
+}
