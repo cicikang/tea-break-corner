@@ -1,4 +1,4 @@
-# 茶歇角 (tea-break-corner) v1.0.0
+# 茶歇角 (tea-break-corner) v1.0.1
 
 在等待酒馆 (SillyTavern) AI 回复的空档，随时点开本地小说书架安静阅读。
 

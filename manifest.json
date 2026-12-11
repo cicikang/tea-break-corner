@@ -2,7 +2,7 @@
   "display_name": "茶歇角",
   "name": "tea-break-corner",
   "id": "tea-break-corner",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "extension",
   "loading_order": 50,
   "requires": [],

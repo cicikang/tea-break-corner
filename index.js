@@ -3,7 +3,7 @@
 
   const PLUGIN_ID = 'tea-break-corner';
   const PLUGIN_NAME = '茶歇角';
-  const PLUGIN_VERSION = '1.0.0';
+  const PLUGIN_VERSION = '1.0.1';
   const STORAGE_KEY = 'tbc_state_v1';
   const IDB_NAME = 'tbc_novel_cache_v1';
   const IDB_STORE = 'novels';
@@ -13,6 +13,11 @@
   const EXT_PANEL_ID = 'tbc-ext-settings-panel';
 
   const CHANGELOG = [
+    {
+      version: '1.0.1',
+      date: '2026-12-11',
+      notes: '修复弹窗内点击事件被外层拦截导致无法点击上传小说与打开设置的问题；优化移动端文件选择器触发方式并补充服务端上传 CSRF Token 兜底。',
+    },
     {
       version: '1.0.0',
       date: '2026-12-11',
@@ -161,6 +166,25 @@
     return base;
   }
 
+  async function getAuthHeadersAsync() {
+    const headers = getRequestHeadersSafe();
+    const hasCsrf = Boolean(headers['X-CSRF-Token'] || headers['x-csrf-token']);
+    if (!hasCsrf) {
+      try {
+        const res = await fetch('/csrf-token', { method: 'GET', credentials: 'same-origin' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.token) {
+            headers['X-CSRF-Token'] = data.token;
+          }
+        }
+      } catch (e) {
+        console.warn('[' + PLUGIN_NAME + '] csrf-token fallback ignored:', e);
+      }
+    }
+    return headers;
+  }
+
   // =========================================================================
   // 2. IndexedDB 本地正文缓存（秒开 + 离线兜底）
   // =========================================================================
@@ -286,7 +310,7 @@
 
   async function uploadTextToServer(safeFileName, text) {
     try {
-      const headers = getRequestHeadersSafe();
+      const headers = await getAuthHeadersAsync();
       const base64Data = utf8ToBase64(text);
       const res = await fetch('/api/files/upload', {
         method: 'POST',
@@ -333,7 +357,7 @@
   async function deleteFileFromServer(serverPath) {
     if (!serverPath) return;
     try {
-      const headers = getRequestHeadersSafe();
+      const headers = await getAuthHeadersAsync();
       await fetch('/api/files/delete', {
         method: 'POST',
         headers: headers,
@@ -1332,21 +1356,20 @@
   // =========================================================================
 
   function bindModalEvents(root) {
-    // 防止内部点击、触摸或滚轮穿透到酒馆底层
-    const modal = root.querySelector('.tbc-modal');
-    if (modal) {
-      modal.addEventListener('click', (e) => e.stopPropagation());
-      modal.addEventListener('pointerdown', (e) => e.stopPropagation());
-      modal.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
-    }
-
-    // 记录遮罩按下状态，避免选中文字拖出弹窗时误关
+    // 在根容器边界拦截事件，防止穿透到酒馆底层，同时保证弹窗内所有按钮都能正常冒泡到根委托
     root.addEventListener('pointerdown', (e) => {
       runtime.pointerDownOnBackdrop = Boolean(e.target && e.target.classList && e.target.classList.contains('tbc-backdrop'));
+      e.stopPropagation();
     });
+
+    root.addEventListener('wheel', (e) => {
+      e.stopPropagation();
+    }, { passive: true });
 
     // 统一点击事件委托
     root.addEventListener('click', (e) => {
+      e.stopPropagation();
+
       const target = e.target && typeof e.target.closest === 'function'
         ? e.target.closest('[data-tbc-action]')
         : null;
@@ -1355,8 +1378,9 @@
       const action = target.getAttribute('data-tbc-action');
       if (!action) return;
 
-      e.preventDefault();
-      e.stopPropagation();
+      if (action !== 'trigger-upload') {
+        e.preventDefault();
+      }
 
       switch (action) {
         case 'backdrop':
