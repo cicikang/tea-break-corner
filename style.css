@@ -1,5 +1,5 @@
 /* ==========================================================================
-   茶歇角 (tea-break-corner) v1.1.5
+   茶歇角 (tea-break-corner) v1.1.6
    浮窗模式 + 毛玻璃材质 + 外观深度自定义 + 顶部栏与 QR助手 双入口
    全部样式使用 tbc- 前缀隔离，不污染酒馆原生样式
    ========================================================================== */
@@ -869,9 +869,114 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 18px 22px 36px;
+  padding: 18px 22px 44px;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+}
+
+/* 上下无缝连读：章节块、分隔线、加载上一章与全书末尾提示 */
+.tbc-load-prev-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.tbc-load-prev-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px dashed var(--tbc-border);
+  background: var(--tbc-surface);
+  color: var(--tbc-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+
+.tbc-load-prev-btn:hover {
+  border-color: var(--tbc-accent);
+  color: var(--tbc-accent);
+}
+
+.tbc-chapter-section {
+  position: relative;
+}
+
+.tbc-chapter-sep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 28px 0 20px;
+  color: var(--tbc-text-muted);
+  font-size: 11.5px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.tbc-chapter-sep::before,
+.tbc-chapter-sep::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--tbc-border);
+}
+
+.tbc-book-end-note {
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--tbc-border);
+  text-align: center;
+  font-size: 12px;
+  color: var(--tbc-text-muted);
+  user-select: none;
+}
+
+/* 左右分页翻页模式 */
+.tbc-reader-view.tbc-mode-page .tbc-reader-scroll {
+  overflow: hidden;
+  padding: 16px 20px 14px;
+  touch-action: pan-y;
+}
+
+.tbc-page-viewport {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.tbc-page-track {
+  height: 100%;
+  column-fill: auto;
+  -webkit-column-fill: auto;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+
+.tbc-page-track.tbc-page-anim {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tbc-page-track .tbc-chapter-heading {
+  break-after: avoid;
+  page-break-after: avoid;
+  -webkit-column-break-after: avoid;
+}
+
+.tbc-page-track .tbc-chapter-content p {
+  orphans: 2;
+  widows: 2;
+}
+
+.tbc-page-end-sentinel {
+  display: inline-block;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .tbc-chapter-heading {
@@ -1697,7 +1802,11 @@
   }
 
   .tbc-reader-scroll {
-    padding: 14px 15px 30px;
+    padding: 14px 15px 36px;
+  }
+
+  .tbc-reader-view.tbc-mode-page .tbc-reader-scroll {
+    padding: 12px 14px 12px;
   }
 
   .tbc-reader-footer {

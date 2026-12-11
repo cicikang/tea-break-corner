@@ -3,7 +3,7 @@
 
   const PLUGIN_ID = 'tea-break-corner';
   const PLUGIN_NAME = '茶歇角';
-  const PLUGIN_VERSION = '1.1.5';
+  const PLUGIN_VERSION = '1.1.6';
   const STORAGE_KEY = 'tbc_state_v1';
   const IDB_NAME = 'tbc_novel_cache_v1';
   const IDB_STORE = 'novels';
@@ -16,6 +16,11 @@
   const EXT_PANEL_ID = 'tbc-ext-settings-panel';
 
   const CHANGELOG = [
+    {
+      version: '1.1.6',
+      date: '2026-12-11',
+      notes: '新增双模式无缝阅读：支持「上下连读」（滑到章末自动无缝衔接下一章并防卡顿自动裁剪）与「左右翻页」（自适应窗口分页，支持手机左右滑动/轻点左右区翻页、电脑滚轮与方向键翻页、跨章无缝衔接），设置内随时切换且两种模式进度完全互通。',
+    },
     {
       version: '1.1.5',
       date: '2026-12-11',
@@ -71,7 +76,7 @@
   };
 
   const DEFAULT_STATE = {
-    version: 5,
+    version: 6,
     showInTopbar: true,
     showInQrAssistant: true,
     windowMode: 'float',      // 'float' | 'modal'
@@ -91,6 +96,7 @@
     bgFit: 'cover',           // 'cover' | 'contain'
     bgDim: 0.38,              // 0 - 0.85
     bgBlur: 0,                // 0 - 20 (px)
+    readMode: 'scroll',       // 'scroll' | 'page'
     fontSize: 16,
     lineHeight: 1.8,
     fontFamily: 'sans',       // 'sans' | 'serif' | 'kai'
@@ -144,6 +150,16 @@
     lastReplyNoticeAt: 0,
     toastTimer: null,
     scrollSaveTimer: null,
+    loadedChapters: [],
+    scrollTrimming: false,
+    pageIdx: 0,
+    pageCount: 1,
+    pageStep: 0,
+    pageGap: 32,
+    pageResizeTimer: null,
+    pageWheelLockUntil: 0,
+    pageSwipe: null,
+    pageResizeObserver: null,
     pointerDownOnBackdrop: false,
     idbPromise: null,
     dragState: null,
@@ -648,6 +664,7 @@
     s.bgFit = s.bgFit === 'contain' ? 'contain' : 'cover';
     s.bgDim = clamp(Number.isFinite(Number(s.bgDim)) ? Number(s.bgDim) : 0.38, 0, 0.85);
     s.bgBlur = clamp(Number.isFinite(Number(s.bgBlur)) ? Number(s.bgBlur) : 0, 0, 20);
+    s.readMode = s.readMode === 'page' ? 'page' : 'scroll';
     s.fontSize = clamp(Number(s.fontSize) || 16, 13, 28);
     s.lineHeight = clamp(Number(s.lineHeight) || 1.8, 1.4, 2.4);
     s.fontFamily = ['sans', 'serif', 'kai'].includes(s.fontFamily) ? s.fontFamily : 'sans';
@@ -668,7 +685,7 @@
     s.deletedBooks = s.deletedBooks && typeof s.deletedBooks === 'object' ? s.deletedBooks : {};
     s.lastOpenBookId = typeof s.lastOpenBookId === 'string' ? s.lastOpenBookId : '';
     s.prefsUpdatedAt = Number(s.prefsUpdatedAt) || 0;
-    s.version = 5;
+    s.version = 6;
     return s;
   }
 
@@ -724,7 +741,7 @@
       (bgSrc.bgImageId && bgSrc.bgImageId === otherBg.bgImageId ? otherBg.bgImageServerPath : '');
 
     return sanitizeState({
-      version: 5,
+      version: 6,
       showInTopbar: prefSrc.showInTopbar,
       showInQrAssistant: prefSrc.showInQrAssistant,
       windowMode: prefSrc.windowMode,
@@ -744,6 +761,7 @@
       bgFit: prefSrc.bgFit,
       bgDim: prefSrc.bgDim,
       bgBlur: prefSrc.bgBlur,
+      readMode: prefSrc.readMode,
       fontSize: prefSrc.fontSize,
       lineHeight: prefSrc.lineHeight,
       fontFamily: prefSrc.fontFamily,
@@ -1618,6 +1636,7 @@
       if (e && e.pointerId !== undefined && runtime.resizeState.pointerId !== e.pointerId) return;
       runtime.resizeState = null;
       try { if (e && e.pointerId !== undefined) resizeHandle.releasePointerCapture(e.pointerId); } catch (err) {}
+      schedulePagedRelayout();
       persistState(false);
     };
     resizeHandle.addEventListener('pointerup', endResize);
@@ -1626,6 +1645,9 @@
     window.addEventListener('resize', () => {
       if (runtime.isOpen && state.windowMode === 'float') {
         applyWindowGeometry();
+      }
+      if (runtime.isOpen && runtime.view === 'reader' && state.readMode === 'page') {
+        schedulePagedRelayout();
       }
     });
   }
@@ -1852,7 +1874,14 @@
       '</button>',
 
       '<div class="tbc-setting-divider"></div>',
-      '<div class="tbc-setting-group-title">排版样式</div>',
+      '<div class="tbc-setting-group-title">排版与阅读方式</div>',
+      '<div class="tbc-setting-row">',
+      '  <span class="tbc-setting-label">阅读方式</span>',
+      '  <div class="tbc-seg-group">',
+      '    <button type="button" class="tbc-seg-btn' + (state.readMode === 'scroll' ? ' tbc-active' : '') + '" data-tbc-action="set-read-mode" data-read-mode="scroll">上下连读</button>',
+      '    <button type="button" class="tbc-seg-btn' + (state.readMode === 'page' ? ' tbc-active' : '') + '" data-tbc-action="set-read-mode" data-read-mode="page">左右翻页</button>',
+      '  </div>',
+      '</div>',
       '<div class="tbc-setting-row">',
       '  <span class="tbc-setting-label">字号</span>',
       '  <div class="tbc-stepper">',
@@ -2051,54 +2080,328 @@
     }
   }
 
-  function renderChapterContent(book, chapterIndex, restoreScrollRatio) {
-    const scrollEl = document.getElementById('tbc-reader-scroll');
-    const footerEl = document.getElementById('tbc-reader-footer');
-    if (!scrollEl || !footerEl) return;
-
-    const total = runtime.chapters.length;
-    const idx = clamp(Number(chapterIndex) || 0, 0, Math.max(0, total - 1));
-    const ch = runtime.chapters[idx];
-    if (!ch) return;
-
-    const paragraphs = ch.content
+  function buildChapterInnerHtml(ch) {
+    const paragraphs = String(ch.content || '')
       .split('\n')
       .map((line) => line.trim())
       .filter((line) => line.length > 0);
-
     const bodyHtml = paragraphs.length > 0
       ? paragraphs.map((p) => '<p>' + escapeHtml(p) + '</p>').join('')
       : '<p>（本章节暂无正文内容）</p>';
-
-    scrollEl.innerHTML = [
+    return [
       '<h2 class="tbc-chapter-heading">' + escapeHtml(ch.title) + '</h2>',
       '<div class="tbc-chapter-content">' + bodyHtml + '</div>',
     ].join('');
+  }
 
-    const pct = calcBookPercent(idx, restoreScrollRatio || 0);
+  function buildChapterSectionElement(chIdx, withSeparator) {
+    const ch = runtime.chapters[chIdx];
+    const sec = document.createElement('section');
+    sec.className = 'tbc-chapter-section';
+    sec.setAttribute('data-ch-idx', String(chIdx));
+    const sepHtml = withSeparator
+      ? '<div class="tbc-chapter-sep"><span>下一章</span></div>'
+      : '';
+    const endHtml = chIdx >= runtime.chapters.length - 1
+      ? '<div class="tbc-book-end-note">已读至全书末尾</div>'
+      : '';
+    sec.innerHTML = sepHtml + buildChapterInnerHtml(ch) + endHtml;
+    return sec;
+  }
+
+  function updateReaderFooterUI(book) {
+    const footerEl = document.getElementById('tbc-reader-footer');
+    if (!footerEl || !book) return;
+    const total = runtime.chapters.length;
+    const idx = clamp(Number(book.chapterIndex) || 0, 0, Math.max(0, total - 1));
+    const pct = clamp(Math.round(Number(book.percent) || 0), 0, 100);
+    const progressText = state.readMode === 'page'
+      ? ('第 ' + (idx + 1) + '/' + total + ' 章 · ' + (runtime.pageIdx + 1) + '/' + runtime.pageCount + ' 页 · ' + pct + '%')
+      : ('第 ' + (idx + 1) + '/' + total + ' 章 · ' + pct + '%');
+
     footerEl.innerHTML = [
       '<button type="button" class="tbc-nav-btn" data-tbc-action="prev-chapter"' + (idx <= 0 ? ' disabled' : '') + '>' + ICONS.prev + '<span>上一章</span></button>',
-      '<button type="button" class="tbc-progress-btn" id="tbc-progress-label" data-tbc-action="toggle-toc" title="点击打开章节目录">第 ' + (idx + 1) + '/' + total + ' 章 · ' + pct + '%</button>',
+      '<button type="button" class="tbc-progress-btn" id="tbc-progress-label" data-tbc-action="toggle-toc" title="点击打开章节目录">' + progressText + '</button>',
       '<button type="button" class="tbc-nav-btn" data-tbc-action="next-chapter"' + (idx >= total - 1 ? ' disabled' : '') + '><span>下一章</span>' + ICONS.next + '</button>',
     ].join('');
+  }
 
-    requestAnimationFrame(() => {
-      const maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
-      if (restoreScrollRatio && maxScroll > 0) {
-        scrollEl.scrollTop = Math.round(clamp(restoreScrollRatio, 0, 1) * maxScroll);
-      } else {
-        scrollEl.scrollTop = 0;
+  function refreshScrollPrevButton() {
+    const scrollEl = document.getElementById('tbc-reader-scroll');
+    if (!scrollEl || state.readMode !== 'scroll') return;
+    const existing = scrollEl.querySelector('.tbc-load-prev-wrap');
+    const firstIdx = runtime.loadedChapters.length > 0 ? runtime.loadedChapters[0] : 0;
+    if (firstIdx > 0) {
+      if (!existing) {
+        const wrap = document.createElement('div');
+        wrap.className = 'tbc-load-prev-wrap';
+        wrap.innerHTML = '<button type="button" class="tbc-load-prev-btn" data-tbc-action="load-prev-chapter">加载上一章</button>';
+        scrollEl.insertBefore(wrap, scrollEl.firstChild);
       }
-    });
+    } else if (existing && existing.parentNode) {
+      existing.parentNode.removeChild(existing);
+    }
+  }
 
+  function maybeAppendNextChapterInScroll() {
+    if (runtime.view !== 'reader' || state.readMode !== 'scroll') return;
+    if (runtime.scrollTrimming || runtime.loadedChapters.length === 0) return;
+    const scrollEl = document.getElementById('tbc-reader-scroll');
+    if (!scrollEl) return;
+
+    const lastIdx = runtime.loadedChapters[runtime.loadedChapters.length - 1];
+    if (lastIdx >= runtime.chapters.length - 1) return;
+
+    const distToBottom = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
+    const threshold = Math.max(260, Math.round(scrollEl.clientHeight * 0.65));
+    if (distToBottom > threshold) return;
+
+    const nextIdx = lastIdx + 1;
+    const sec = buildChapterSectionElement(nextIdx, true);
+    scrollEl.appendChild(sec);
+    runtime.loadedChapters.push(nextIdx);
+
+    // 防止长时间连续下滑导致节点过多卡顿：超过 5 章时安全裁掉已完全滚出视口上方的最早章节
+    if (runtime.loadedChapters.length > 5) {
+      const firstSec = scrollEl.querySelector('.tbc-chapter-section[data-ch-idx="' + runtime.loadedChapters[0] + '"]');
+      if (firstSec) {
+        const secBottom = firstSec.offsetTop + firstSec.offsetHeight;
+        if (secBottom < scrollEl.scrollTop - 120) {
+          runtime.scrollTrimming = true;
+          const prevScrollTop = scrollEl.scrollTop;
+          const prevScrollHeight = scrollEl.scrollHeight;
+          firstSec.parentNode.removeChild(firstSec);
+          runtime.loadedChapters.shift();
+          refreshScrollPrevButton();
+          const diff = prevScrollHeight - scrollEl.scrollHeight;
+          scrollEl.scrollTop = Math.max(0, prevScrollTop - diff);
+          runtime.scrollTrimming = false;
+        }
+      }
+    }
+  }
+
+  function loadPrevChapterInScroll() {
+    if (runtime.view !== 'reader' || state.readMode !== 'scroll') return;
+    if (runtime.loadedChapters.length === 0) return;
+    const firstIdx = runtime.loadedChapters[0];
+    if (firstIdx <= 0) return;
+    const scrollEl = document.getElementById('tbc-reader-scroll');
+    if (!scrollEl) return;
+
+    const prevIdx = firstIdx - 1;
+    const prevScrollTop = scrollEl.scrollTop;
+    const prevScrollHeight = scrollEl.scrollHeight;
+
+    const firstSec = scrollEl.querySelector('.tbc-chapter-section');
+    if (firstSec && !firstSec.querySelector('.tbc-chapter-sep')) {
+      const sep = document.createElement('div');
+      sep.className = 'tbc-chapter-sep';
+      sep.innerHTML = '<span>下一章</span>';
+      firstSec.insertBefore(sep, firstSec.firstChild);
+    }
+
+    const newSec = buildChapterSectionElement(prevIdx, false);
+    if (firstSec) {
+      scrollEl.insertBefore(newSec, firstSec);
+    } else {
+      scrollEl.appendChild(newSec);
+    }
+    runtime.loadedChapters.unshift(prevIdx);
+    refreshScrollPrevButton();
+
+    const addedHeight = scrollEl.scrollHeight - prevScrollHeight;
+    scrollEl.scrollTop = Math.max(0, prevScrollTop + addedHeight);
+  }
+
+  function renderScrollChapter(book, idx, restoreScrollRatio) {
+    const readerEl = document.getElementById('tbc-reader-view');
+    const scrollEl = document.getElementById('tbc-reader-scroll');
+    if (!readerEl || !scrollEl) return;
+
+    readerEl.classList.remove('tbc-mode-page');
+    scrollEl.innerHTML = '';
+    runtime.loadedChapters = [idx];
+
+    refreshScrollPrevButton();
+    const sec = buildChapterSectionElement(idx, false);
+    scrollEl.appendChild(sec);
+
+    const ratio = clamp(Number(restoreScrollRatio) || 0, 0, 1);
+    const pct = calcBookPercent(idx, ratio);
     book.chapterIndex = idx;
-    book.chapterTitle = ch.title;
-    book.scrollRatio = clamp(Number(restoreScrollRatio) || 0, 0, 1);
+    book.chapterTitle = runtime.chapters[idx].title;
+    book.scrollRatio = Number(ratio.toFixed(4));
     book.percent = pct;
     book.lastReadAt = Date.now();
     book.updatedAt = Date.now();
     state.lastOpenBookId = book.id;
+
+    updateReaderFooterUI(book);
     persistState(false);
+
+    requestAnimationFrame(() => {
+      const targetSec = scrollEl.querySelector('.tbc-chapter-section[data-ch-idx="' + idx + '"]');
+      if (targetSec) {
+        const secStart = targetSec.offsetTop;
+        const secScrollable = Math.max(0, targetSec.offsetHeight - scrollEl.clientHeight);
+        scrollEl.scrollTop = Math.round(secStart + ratio * secScrollable);
+      } else {
+        scrollEl.scrollTop = 0;
+      }
+      // 如果本章内容较短（不足一屏），直接自动把下一章也续接出来
+      maybeAppendNextChapterInScroll();
+    });
+  }
+
+  function layoutPagedChapter(restoreRatio, jumpToLastPage) {
+    if (runtime.view !== 'reader' || state.readMode !== 'page') return;
+    const viewport = document.getElementById('tbc-page-viewport');
+    const track = document.getElementById('tbc-page-track');
+    const book = state.books.find((b) => b.id === runtime.currentBookId);
+    if (!viewport || !track || !book) return;
+
+    const w = Math.floor(viewport.clientWidth);
+    const h = Math.floor(viewport.clientHeight);
+    if (w < 40 || h < 40) {
+      requestAnimationFrame(() => layoutPagedChapter(restoreRatio, jumpToLastPage));
+      return;
+    }
+
+    const gap = runtime.pageGap || 32;
+    const step = w + gap;
+
+    track.classList.remove('tbc-page-anim');
+    track.style.transform = 'translate3d(0, 0, 0)';
+    track.style.width = w + 'px';
+    track.style.height = h + 'px';
+    track.style.columnWidth = w + 'px';
+    track.style.columnGap = gap + 'px';
+
+    // 计算真实页数：结合末尾锚点与 scrollWidth 避免多出空白尾页
+    const trackRect = track.getBoundingClientRect();
+    const sentinel = track.querySelector('.tbc-page-end-sentinel');
+    let countBySentinel = 1;
+    if (sentinel) {
+      const sRect = sentinel.getBoundingClientRect();
+      const endOffset = sRect.right - trackRect.left;
+      if (endOffset > 0) {
+        countBySentinel = Math.max(1, Math.ceil((endOffset - 2) / step));
+      }
+    }
+    const countByScroll = Math.max(1, Math.round((track.scrollWidth + gap) / step));
+    const pageCount = Math.max(1, Math.min(countByScroll, countBySentinel));
+
+    runtime.pageStep = step;
+    runtime.pageCount = pageCount;
+
+    let targetPage = 0;
+    if (jumpToLastPage) {
+      targetPage = pageCount - 1;
+    } else {
+      const r = clamp(Number(restoreRatio) || 0, 0, 1);
+      targetPage = pageCount > 1 ? clamp(Math.round(r * (pageCount - 1)), 0, pageCount - 1) : 0;
+    }
+
+    goToPage(targetPage, false);
+  }
+
+  function goToPage(nextPageIdx, animate) {
+    if (runtime.view !== 'reader' || state.readMode !== 'page') return;
+    const book = state.books.find((b) => b.id === runtime.currentBookId);
+    const track = document.getElementById('tbc-page-track');
+    if (!book || !track) return;
+
+    const totalCh = runtime.chapters.length;
+    const curCh = clamp(Number(book.chapterIndex) || 0, 0, Math.max(0, totalCh - 1));
+
+    if (nextPageIdx >= runtime.pageCount) {
+      if (curCh < totalCh - 1) {
+        renderChapterContent(book, curCh + 1, 0, false);
+      } else {
+        track.classList.add('tbc-page-anim');
+        track.style.transform = 'translate3d(' + (-(runtime.pageCount - 1) * runtime.pageStep) + 'px, 0, 0)';
+        showToast('已经是全书最后一页了', 1600);
+      }
+      return;
+    }
+
+    if (nextPageIdx < 0) {
+      if (curCh > 0) {
+        renderChapterContent(book, curCh - 1, 1, true);
+      } else {
+        track.classList.add('tbc-page-anim');
+        track.style.transform = 'translate3d(0, 0, 0)';
+        showToast('已经是全书第一页了', 1600);
+      }
+      return;
+    }
+
+    runtime.pageIdx = nextPageIdx;
+    track.classList.toggle('tbc-page-anim', Boolean(animate));
+    track.style.transform = 'translate3d(' + (-nextPageIdx * runtime.pageStep) + 'px, 0, 0)';
+
+    const ratio = runtime.pageCount > 1 ? (nextPageIdx / (runtime.pageCount - 1)) : 1;
+    const pct = calcBookPercent(curCh, ratio);
+    book.scrollRatio = Number(ratio.toFixed(4));
+    book.percent = pct;
+    book.lastReadAt = Date.now();
+    book.updatedAt = Date.now();
+    state.lastOpenBookId = book.id;
+
+    updateReaderFooterUI(book);
+    persistState(false);
+  }
+
+  function schedulePagedRelayout() {
+    if (runtime.view !== 'reader' || state.readMode !== 'page') return;
+    if (runtime.pageResizeTimer) clearTimeout(runtime.pageResizeTimer);
+    runtime.pageResizeTimer = setTimeout(() => {
+      if (runtime.view !== 'reader' || state.readMode !== 'page') return;
+      const book = state.books.find((b) => b.id === runtime.currentBookId);
+      if (!book) return;
+      layoutPagedChapter(book.scrollRatio || 0, false);
+    }, 90);
+  }
+
+  function renderPagedChapter(book, idx, restoreScrollRatio, jumpToLastPage) {
+    const readerEl = document.getElementById('tbc-reader-view');
+    const scrollEl = document.getElementById('tbc-reader-scroll');
+    if (!readerEl || !scrollEl) return;
+
+    readerEl.classList.add('tbc-mode-page');
+    scrollEl.scrollTop = 0;
+    runtime.loadedChapters = [idx];
+
+    const ch = runtime.chapters[idx];
+    scrollEl.innerHTML = [
+      '<div class="tbc-page-viewport" id="tbc-page-viewport">',
+      '  <div class="tbc-page-track" id="tbc-page-track">',
+      buildChapterInnerHtml(ch),
+      '    <span class="tbc-page-end-sentinel" aria-hidden="true"></span>',
+      '  </div>',
+      '</div>',
+    ].join('');
+
+    book.chapterIndex = idx;
+    book.chapterTitle = ch.title;
+    state.lastOpenBookId = book.id;
+
+    requestAnimationFrame(() => {
+      layoutPagedChapter(restoreScrollRatio || 0, Boolean(jumpToLastPage));
+    });
+  }
+
+  function renderChapterContent(book, chapterIndex, restoreScrollRatio, jumpToLastPage) {
+    const total = runtime.chapters.length;
+    const idx = clamp(Number(chapterIndex) || 0, 0, Math.max(0, total - 1));
+    if (!runtime.chapters[idx]) return;
+
+    if (state.readMode === 'page') {
+      renderPagedChapter(book, idx, restoreScrollRatio, Boolean(jumpToLastPage));
+    } else {
+      renderScrollChapter(book, idx, restoreScrollRatio);
+    }
   }
 
   function calcBookPercent(chapterIndex, scrollRatio) {
@@ -2114,22 +2417,76 @@
     const scrollEl = document.getElementById('tbc-reader-scroll');
     if (!book || !scrollEl) return;
 
-    const maxScroll = scrollEl.scrollHeight - scrollEl.clientHeight;
-    const ratio = maxScroll > 10 ? clamp(scrollEl.scrollTop / maxScroll, 0, 1) : 1;
-    const idx = clamp(Number(book.chapterIndex) || 0, 0, Math.max(0, runtime.chapters.length - 1));
-    const pct = calcBookPercent(idx, ratio);
+    if (state.readMode === 'page') {
+      const idx = clamp(Number(book.chapterIndex) || 0, 0, Math.max(0, runtime.chapters.length - 1));
+      const ratio = runtime.pageCount > 1 ? (runtime.pageIdx / (runtime.pageCount - 1)) : 1;
+      book.scrollRatio = Number(ratio.toFixed(4));
+      book.percent = calcBookPercent(idx, ratio);
+      book.lastReadAt = Date.now();
+      book.updatedAt = Date.now();
+      updateReaderFooterUI(book);
+      persistState(Boolean(immediate));
+      return;
+    }
 
+    const sections = scrollEl.querySelectorAll('.tbc-chapter-section');
+    if (sections.length === 0) return;
+
+    const probeY = scrollEl.scrollTop + 48;
+    let activeSec = sections[0];
+    for (let i = 0; i < sections.length; i++) {
+      if (sections[i].offsetTop <= probeY) {
+        activeSec = sections[i];
+      } else {
+        break;
+      }
+    }
+
+    const activeIdx = clamp(Number(activeSec.getAttribute('data-ch-idx')) || 0, 0, Math.max(0, runtime.chapters.length - 1));
+    const secTop = activeSec.offsetTop;
+    const secScrollable = Math.max(1, activeSec.offsetHeight - scrollEl.clientHeight * 0.45);
+    const ratio = clamp((scrollEl.scrollTop - secTop) / secScrollable, 0, 1);
+    const pct = calcBookPercent(activeIdx, ratio);
+
+    const ch = runtime.chapters[activeIdx];
+    const chapterChanged = book.chapterIndex !== activeIdx;
+    book.chapterIndex = activeIdx;
+    if (ch) book.chapterTitle = ch.title;
     book.scrollRatio = Number(ratio.toFixed(4));
     book.percent = pct;
     book.lastReadAt = Date.now();
     book.updatedAt = Date.now();
 
-    const label = document.getElementById('tbc-progress-label');
-    if (label) {
-      label.textContent = '第 ' + (idx + 1) + '/' + runtime.chapters.length + ' 章 · ' + pct + '%';
+    if (chapterChanged) {
+      updateReaderFooterUI(book);
+    } else {
+      const label = document.getElementById('tbc-progress-label');
+      if (label) {
+        label.textContent = '第 ' + (activeIdx + 1) + '/' + runtime.chapters.length + ' 章 · ' + pct + '%';
+      }
     }
 
     persistState(Boolean(immediate));
+  }
+
+  function setReadMode(mode) {
+    const next = mode === 'page' ? 'page' : 'scroll';
+    if (state.readMode === next) return;
+    if (runtime.view === 'reader') {
+      saveCurrentScrollProgress(false);
+    }
+    state.readMode = next;
+    state.prefsUpdatedAt = Date.now();
+    persistState(false);
+    if (runtime.settingsOpen) renderSettingsPanel();
+
+    if (runtime.view === 'reader' && runtime.currentBookId) {
+      const book = state.books.find((b) => b.id === runtime.currentBookId);
+      if (book && runtime.chapters.length > 0) {
+        renderChapterContent(book, book.chapterIndex || 0, book.scrollRatio || 0, false);
+      }
+    }
+    showToast(next === 'page' ? '已切换为左右分页翻页（支持滑动、点左右边、滚轮与方向键）' : '已切换为上下无缝连读（滑到底部自动续接下一章）', 2800);
   }
 
   // =========================================================================
@@ -2339,6 +2696,7 @@
     syncExtSettingsUI();
     renderHeader();
     if (runtime.settingsOpen) renderSettingsPanel();
+    schedulePagedRelayout();
     persistState(false);
     showToast(state.windowMode === 'float' ? '已切换为浮窗模式（可拖动移位与调大小）' : '已切换为居中大窗模式');
   }
@@ -2397,6 +2755,7 @@
     state.bgBlur = DEFAULT_STATE.bgBlur;
     runtime.bgImageUrl = '';
     runtime.bgImageLoadedId = '';
+    state.readMode = DEFAULT_STATE.readMode;
     state.fontSize = DEFAULT_STATE.fontSize;
     state.lineHeight = DEFAULT_STATE.lineHeight;
     state.fontFamily = DEFAULT_STATE.fontFamily;
@@ -2728,11 +3087,18 @@
           renderSettingsPanel();
           persistState(false);
           break;
+        case 'set-read-mode':
+          setReadMode(target.getAttribute('data-read-mode') === 'page' ? 'page' : 'scroll');
+          break;
+        case 'load-prev-chapter':
+          loadPrevChapterInScroll();
+          break;
         case 'toggle-indent':
           state.textIndent = !state.textIndent;
           state.prefsUpdatedAt = Date.now();
           applyAppearanceVars();
           renderSettingsPanel();
+          schedulePagedRelayout();
           persistState(false);
           break;
         case 'toggle-topbar':
@@ -2888,6 +3254,7 @@
           state.prefsUpdatedAt = Date.now();
           applyAppearanceVars();
           renderSettingsPanel();
+          schedulePagedRelayout();
           persistState(false);
           break;
         case 'font-inc':
@@ -2895,6 +3262,7 @@
           state.prefsUpdatedAt = Date.now();
           applyAppearanceVars();
           renderSettingsPanel();
+          schedulePagedRelayout();
           persistState(false);
           break;
         case 'lh-dec':
@@ -2902,6 +3270,7 @@
           state.prefsUpdatedAt = Date.now();
           applyAppearanceVars();
           renderSettingsPanel();
+          schedulePagedRelayout();
           persistState(false);
           break;
         case 'lh-inc':
@@ -2909,6 +3278,7 @@
           state.prefsUpdatedAt = Date.now();
           applyAppearanceVars();
           renderSettingsPanel();
+          schedulePagedRelayout();
           persistState(false);
           break;
         case 'set-theme': {
@@ -2930,6 +3300,7 @@
             state.prefsUpdatedAt = Date.now();
             applyAppearanceVars();
             renderSettingsPanel();
+            schedulePagedRelayout();
             persistState(false);
           }
           break;
@@ -2962,11 +3333,132 @@
     const scrollEl = document.getElementById('tbc-reader-scroll');
     if (scrollEl) {
       scrollEl.addEventListener('scroll', () => {
+        if (state.readMode === 'scroll') {
+          maybeAppendNextChapterInScroll();
+        }
         if (runtime.scrollSaveTimer) clearTimeout(runtime.scrollSaveTimer);
         runtime.scrollSaveTimer = setTimeout(() => {
           saveCurrentScrollProgress(false);
-        }, 450);
+        }, 380);
       }, { passive: true });
+
+      // 左右分页模式：滚轮翻页（节流防连跳）
+      scrollEl.addEventListener('wheel', (e) => {
+        if (runtime.view !== 'reader' || state.readMode !== 'page') return;
+        if (runtime.tocOpen || runtime.settingsOpen || runtime.customWinOpen) return;
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (Math.abs(delta) < 6) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const now = Date.now();
+        if (now < runtime.pageWheelLockUntil) return;
+        runtime.pageWheelLockUntil = now + 240;
+        goToPage(runtime.pageIdx + (delta > 0 ? 1 : -1), true);
+      }, { passive: false });
+
+      // 左右分页模式：滑动 + 点击屏幕左右 1/3 翻页（防选字误触）
+      scrollEl.addEventListener('pointerdown', (e) => {
+        if (runtime.view !== 'reader' || state.readMode !== 'page') return;
+        if (runtime.tocOpen || runtime.settingsOpen || runtime.customWinOpen) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        if (e.target && typeof e.target.closest === 'function' && e.target.closest('button, a, input, [data-tbc-action]')) {
+          return;
+        }
+        runtime.pageSwipe = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          startTime: Date.now(),
+          dragging: false,
+          dx: 0,
+        };
+      });
+
+      scrollEl.addEventListener('pointermove', (e) => {
+        const sw = runtime.pageSwipe;
+        if (!sw || sw.pointerId !== e.pointerId) return;
+        if (state.readMode !== 'page') {
+          runtime.pageSwipe = null;
+          return;
+        }
+        const dx = e.clientX - sw.startX;
+        const dy = e.clientY - sw.startY;
+        sw.dx = dx;
+        if (!sw.dragging && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+          const selText = window.getSelection ? String(window.getSelection()).trim() : '';
+          if (selText) {
+            runtime.pageSwipe = null;
+            return;
+          }
+          sw.dragging = true;
+        }
+        if (sw.dragging) {
+          const track = document.getElementById('tbc-page-track');
+          if (track) {
+            track.classList.remove('tbc-page-anim');
+            const base = -runtime.pageIdx * runtime.pageStep;
+            track.style.transform = 'translate3d(' + Math.round(base + dx * 0.45) + 'px, 0, 0)';
+          }
+        }
+      });
+
+      const finishPageSwipe = (e) => {
+        const sw = runtime.pageSwipe;
+        if (!sw) return;
+        if (e && e.pointerId !== undefined && sw.pointerId !== e.pointerId) return;
+        runtime.pageSwipe = null;
+        if (runtime.view !== 'reader' || state.readMode !== 'page') return;
+
+        const dx = (e ? e.clientX : sw.startX) - sw.startX;
+        const dy = (e ? e.clientY : sw.startY) - sw.startY;
+        const dt = Date.now() - sw.startTime;
+
+        if (sw.dragging) {
+          if (dx < -40) {
+            goToPage(runtime.pageIdx + 1, true);
+          } else if (dx > 40) {
+            goToPage(runtime.pageIdx - 1, true);
+          } else {
+            goToPage(runtime.pageIdx, true);
+          }
+          return;
+        }
+
+        // 轻点屏幕左右 1/3 区域翻页（中间 1/3 留白不误触；有选中文字时不翻页）
+        if (Math.hypot(dx, dy) < 10 && dt < 360) {
+          const selText = window.getSelection ? String(window.getSelection()).trim() : '';
+          if (selText) return;
+          const rect = scrollEl.getBoundingClientRect();
+          if (rect.width > 0) {
+            const relX = (e ? e.clientX : sw.startX) - rect.left;
+            if (relX < rect.width * 0.33) {
+              goToPage(runtime.pageIdx - 1, true);
+            } else if (relX > rect.width * 0.67) {
+              goToPage(runtime.pageIdx + 1, true);
+            }
+          }
+        }
+      };
+
+      scrollEl.addEventListener('pointerup', finishPageSwipe);
+      scrollEl.addEventListener('pointercancel', () => {
+        if (runtime.pageSwipe && runtime.pageSwipe.dragging) {
+          goToPage(runtime.pageIdx, true);
+        }
+        runtime.pageSwipe = null;
+      });
+
+      // 监听阅读区尺寸变化自动重算分页
+      if (typeof ResizeObserver !== 'undefined') {
+        try {
+          runtime.pageResizeObserver = new ResizeObserver(() => {
+            if (runtime.isOpen && runtime.view === 'reader' && state.readMode === 'page') {
+              schedulePagedRelayout();
+            }
+          });
+          runtime.pageResizeObserver.observe(scrollEl);
+        } catch (e) {}
+      }
     }
 
     document.addEventListener('visibilitychange', () => {
@@ -2993,12 +3485,22 @@
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         const book = state.books.find((b) => b.id === runtime.currentBookId);
         if (!book) return;
-        if (e.key === 'ArrowLeft' && (Number(book.chapterIndex) || 0) > 0) {
-          e.preventDefault();
-          renderChapterContent(book, (Number(book.chapterIndex) || 0) - 1, 0);
-        } else if (e.key === 'ArrowRight' && (Number(book.chapterIndex) || 0) < runtime.chapters.length - 1) {
-          e.preventDefault();
-          renderChapterContent(book, (Number(book.chapterIndex) || 0) + 1, 0);
+        if (state.readMode === 'page') {
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            goToPage(runtime.pageIdx - 1, true);
+          } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            goToPage(runtime.pageIdx + 1, true);
+          }
+        } else {
+          if (e.key === 'ArrowLeft' && (Number(book.chapterIndex) || 0) > 0) {
+            e.preventDefault();
+            renderChapterContent(book, (Number(book.chapterIndex) || 0) - 1, 0);
+          } else if (e.key === 'ArrowRight' && (Number(book.chapterIndex) || 0) < runtime.chapters.length - 1) {
+            e.preventDefault();
+            renderChapterContent(book, (Number(book.chapterIndex) || 0) + 1, 0);
+          }
         }
       }
     });
