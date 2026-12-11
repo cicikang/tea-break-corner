@@ -3,7 +3,7 @@
 
   const PLUGIN_ID = 'tea-break-corner';
   const PLUGIN_NAME = '茶歇角';
-  const PLUGIN_VERSION = '1.1.0';
+  const PLUGIN_VERSION = '1.1.1';
   const STORAGE_KEY = 'tbc_state_v1';
   const IDB_NAME = 'tbc_novel_cache_v1';
   const IDB_STORE = 'novels';
@@ -12,9 +12,16 @@
   const QR_BTN_ID = 'tbc-entry-qr';
   const QR_SLOT_ID = 'tbc-qr-slot';
   const QR_FALLBACK_ID = 'tbc-qr-fallback-bar';
+  const QRA_HOST_ID = 'tbc-qra-host';
+  const QRA_BTN_ID = 'tbc-qr-assistant-btn';
   const EXT_PANEL_ID = 'tbc-ext-settings-panel';
 
   const CHANGELOG = [
+    {
+      version: '1.1.1',
+      date: '2026-12-11',
+      notes: '整合 QR助手第三方插件 API（window.qrAssistantExtensionApi），默认将「茶歇角」书本图标与按钮注册显示到 QR助手 中；保留顶部状态栏入口，原生 QR 栏改为可选开关避免与 QR助手 冲突。',
+    },
     {
       version: '1.1.0',
       date: '2026-12-11',
@@ -45,9 +52,10 @@
   };
 
   const DEFAULT_STATE = {
-    version: 2,
+    version: 3,
     showInTopbar: true,
-    showInQr: true,
+    showInQrAssistant: true,
+    showInQr: false,
     windowMode: 'float',      // 'float' | 'modal'
     glassEnabled: true,
     glassOpacity: 0.78,       // 0.45 - 0.98
@@ -429,14 +437,19 @@
 
   function sanitizeState(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
+    const srcVer = Number(src.version) || 1;
     const s = Object.assign(cloneDeep(DEFAULT_STATE), src);
 
-    // 兼容旧版 v1.0.x 的 entryPosition 字段：自动升级为双入口默认开启
     if (typeof src.showInTopbar !== 'boolean') {
       s.showInTopbar = true;
     }
-    if (typeof src.showInQr !== 'boolean') {
-      s.showInQr = true;
+    if (srcVer < 3) {
+      // 从 v1.0.x / v1.1.0 升级到 v1.1.1：默认接入 QR助手，关闭强插原生 QR 栏以免与 QR助手 冲突
+      s.showInQrAssistant = true;
+      s.showInQr = false;
+    } else {
+      s.showInQrAssistant = typeof src.showInQrAssistant === 'boolean' ? src.showInQrAssistant : true;
+      s.showInQr = typeof src.showInQr === 'boolean' ? src.showInQr : false;
     }
 
     s.windowMode = s.windowMode === 'modal' ? 'modal' : 'float';
@@ -468,7 +481,7 @@
     s.deletedBooks = s.deletedBooks && typeof s.deletedBooks === 'object' ? s.deletedBooks : {};
     s.lastOpenBookId = typeof s.lastOpenBookId === 'string' ? s.lastOpenBookId : '';
     s.prefsUpdatedAt = Number(s.prefsUpdatedAt) || 0;
-    s.version = 2;
+    s.version = 3;
     return s;
   }
 
@@ -518,8 +531,9 @@
     const prefSrc = useLocalPrefs ? local : remote;
 
     return sanitizeState({
-      version: 2,
+      version: 3,
       showInTopbar: prefSrc.showInTopbar,
+      showInQrAssistant: prefSrc.showInQrAssistant,
       showInQr: prefSrc.showInQr,
       windowMode: prefSrc.windowMode,
       glassEnabled: prefSrc.glassEnabled,
@@ -953,8 +967,84 @@
     return { mounted: false, mode: 'missing' };
   }
 
+  function removeQrAssistantButton() {
+    const btn = document.getElementById(QRA_BTN_ID);
+    if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
+    const host = document.getElementById(QRA_HOST_ID);
+    if (host && host.parentNode) host.parentNode.removeChild(host);
+    try {
+      if (Array.isArray(window.qrAssistantExtensionApi)) {
+        for (let i = window.qrAssistantExtensionApi.length - 1; i >= 0; i--) {
+          if (window.qrAssistantExtensionApi[i] && window.qrAssistantExtensionApi[i].dom_id === QRA_BTN_ID) {
+            window.qrAssistantExtensionApi.splice(i, 1);
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  function ensureQrAssistantDomButton() {
+    if (!document.body) return null;
+    let btn = document.getElementById(QRA_BTN_ID);
+    if (btn) return btn;
+
+    let host = document.getElementById(QRA_HOST_ID);
+    if (!host) {
+      host = document.createElement('div');
+      host.id = QRA_HOST_ID;
+      host.className = 'tbc-qra-host';
+      document.body.appendChild(host);
+    }
+
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = QRA_BTN_ID;
+    btn.className = 'tbc-qra-btn menu_button interactable';
+    btn.title = PLUGIN_NAME;
+    btn.setAttribute('aria-label', '打开或收起茶歇角小说书架');
+    btn.innerHTML = ICONS.book + '<span>' + PLUGIN_NAME + '</span>';
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleModal();
+    });
+
+    host.appendChild(btn);
+    return btn;
+  }
+
+  function registerQrAssistantApi() {
+    if (!state.showInQrAssistant) {
+      removeQrAssistantButton();
+      return false;
+    }
+
+    // 先确保被捕获的 DOM 元素已存在，再向 window.qrAssistantExtensionApi 注册
+    ensureQrAssistantDomButton();
+
+    try {
+      if (!window.qrAssistantExtensionApi) {
+        window.qrAssistantExtensionApi = [];
+      }
+      const exists = Array.isArray(window.qrAssistantExtensionApi) &&
+        window.qrAssistantExtensionApi.some((item) => item && item.dom_id === QRA_BTN_ID);
+      if (!exists) {
+        window.qrAssistantExtensionApi.push({
+          dom_id: QRA_BTN_ID,
+          group_name: PLUGIN_NAME,
+          button_name: PLUGIN_NAME,
+        });
+      }
+      return true;
+    } catch (e) {
+      console.warn('[' + PLUGIN_NAME + '] registerQrAssistantApi failed:', e);
+      return false;
+    }
+  }
+
   function mountEntryButtons() {
     mountTopbarButton();
+    registerQrAssistantApi();
     return mountQrButton();
   }
 
@@ -1036,7 +1126,8 @@
       '</div>',
       '<div class="tbc-ext-row">',
       '  <label class="tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-topbar" /><span>显示在顶部状态栏</span></label>',
-      '  <label class="tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-qr" /><span>显示在 Quick Reply 栏</span></label>',
+      '  <label class="tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-qra" /><span>显示在 QR助手 中</span></label>',
+      '  <label class="tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-qr" /><span>原生 Quick Reply 栏</span></label>',
       '</div>',
       '<div class="tbc-ext-row">',
       '  <span class="tbc-ext-label">窗口形态</span>',
@@ -1050,7 +1141,7 @@
       '  <button type="button" id="tbc-ext-reset-pos-btn" class="menu_button">重置浮窗位置</button>',
       '  <button type="button" id="tbc-ext-reset-btn" class="menu_button">恢复默认外观</button>',
       '</div>',
-      '<div class="tbc-ext-tip">也支持在 Quick Reply 编辑器中新建一条指令为 <code>/tbc</code> 的快捷按钮直接呼出。</div>',
+      '<div class="tbc-ext-tip">已接入 QR助手第三方 API（分组「茶歇角」），同时支持指令 <code>/tbc</code> 直接呼出。</div>',
     ].join('\n');
 
     container.appendChild(panel);
@@ -1058,6 +1149,9 @@
 
     document.getElementById('tbc-ext-chk-topbar')?.addEventListener('change', (e) => {
       setEntryVisibility('topbar', Boolean(e.target.checked));
+    });
+    document.getElementById('tbc-ext-chk-qra')?.addEventListener('change', (e) => {
+      setEntryVisibility('qra', Boolean(e.target.checked));
     });
     document.getElementById('tbc-ext-chk-qr')?.addEventListener('change', (e) => {
       setEntryVisibility('qr', Boolean(e.target.checked));
@@ -1081,9 +1175,11 @@
 
   function syncExtSettingsUI() {
     const chkTop = document.getElementById('tbc-ext-chk-topbar');
+    const chkQra = document.getElementById('tbc-ext-chk-qra');
     const chkQr = document.getElementById('tbc-ext-chk-qr');
     const modeSel = document.getElementById('tbc-ext-mode-select');
     if (chkTop) chkTop.checked = Boolean(state.showInTopbar);
+    if (chkQra) chkQra.checked = Boolean(state.showInQrAssistant);
     if (chkQr) chkQr.checked = Boolean(state.showInQr);
     if (modeSel) modeSel.value = state.windowMode;
   }
@@ -1454,8 +1550,12 @@
       '  <button type="button" class="tbc-switch' + (state.showInTopbar ? ' tbc-on' : '') + '" data-tbc-action="toggle-topbar" aria-label="切换顶部栏图标"><span class="tbc-switch-thumb"></span></button>',
       '</div>',
       '<div class="tbc-setting-row">',
-      '  <span class="tbc-setting-label">Quick Reply 栏按钮</span>',
-      '  <button type="button" class="tbc-switch' + (state.showInQr ? ' tbc-on' : '') + '" data-tbc-action="toggle-qr" aria-label="切换快捷回复栏按钮"><span class="tbc-switch-thumb"></span></button>',
+      '  <span class="tbc-setting-label">QR助手 菜单图标</span>',
+      '  <button type="button" class="tbc-switch' + (state.showInQrAssistant ? ' tbc-on' : '') + '" data-tbc-action="toggle-qra" aria-label="切换 QR助手 菜单图标"><span class="tbc-switch-thumb"></span></button>',
+      '</div>',
+      '<div class="tbc-setting-row">',
+      '  <span class="tbc-setting-label">原生 Quick Reply 栏</span>',
+      '  <button type="button" class="tbc-switch' + (state.showInQr ? ' tbc-on' : '') + '" data-tbc-action="toggle-qr" aria-label="切换原生快捷回复栏按钮"><span class="tbc-switch-thumb"></span></button>',
       '</div>',
 
       '<div class="tbc-setting-divider"></div>',
@@ -1657,6 +1757,8 @@
   function setEntryVisibility(which, enabled) {
     if (which === 'topbar') {
       state.showInTopbar = Boolean(enabled);
+    } else if (which === 'qra') {
+      state.showInQrAssistant = Boolean(enabled);
     } else if (which === 'qr') {
       state.showInQr = Boolean(enabled);
     }
@@ -1668,13 +1770,15 @@
     syncExtSettingsUI();
     if (runtime.settingsOpen) renderSettingsPanel();
 
-    if (!state.showInTopbar && !state.showInQr) {
-      showToast('两个快捷入口都已关闭，之后可在「扩展」面板或输入 /tbc 打开', 3600);
+    if (!state.showInTopbar && !state.showInQrAssistant && !state.showInQr) {
+      showToast('所有快捷入口已关闭，之后可在「扩展」面板或输入 /tbc 打开', 3600);
+    } else if (which === 'qra') {
+      showToast(enabled ? '已注册到 QR助手，若未立刻出现请刷新网页' : '已取消 QR助手 注册，刷新网页后生效', 3200);
     } else if (which === 'qr' && enabled) {
       if (qrRes.mode === 'native-qr') {
-        showToast('已添加到 Quick Reply 快捷回复栏');
+        showToast('已添加到原生 Quick Reply 栏');
       } else if (qrRes.mode === 'fallback-bar') {
-        showToast('未检测到原生 QR 栏，已在输入框上方创建兼容快捷入口（也支持 /tbc 指令）', 3600);
+        showToast('已在输入框上方创建兼容快捷入口（也支持 /tbc 指令）', 3400);
       }
     } else if (which === 'topbar') {
       showToast(enabled ? '已在顶部状态栏显示入口图标' : '已隐藏顶部状态栏入口图标');
@@ -1705,6 +1809,7 @@
     state.fontFamily = DEFAULT_STATE.fontFamily;
     state.textIndent = DEFAULT_STATE.textIndent;
     state.showInTopbar = DEFAULT_STATE.showInTopbar;
+    state.showInQrAssistant = DEFAULT_STATE.showInQrAssistant;
     state.showInQr = DEFAULT_STATE.showInQr;
     state.floatRect = getDefaultFloatRect();
     runtime.collapsed = false;
@@ -2020,6 +2125,9 @@
         case 'toggle-topbar':
           setEntryVisibility('topbar', !state.showInTopbar);
           break;
+        case 'toggle-qra':
+          setEntryVisibility('qra', !state.showInQrAssistant);
+          break;
         case 'toggle-qr':
           setEntryVisibility('qr', !state.showInQr);
           break;
@@ -2319,6 +2427,9 @@
         if (state.showInTopbar && !document.getElementById(TOPBAR_BTN_ID)) {
           mountTopbarButton();
         }
+        if (state.showInQrAssistant && !document.getElementById(QRA_BTN_ID)) {
+          registerQrAssistantApi();
+        }
         if (state.showInQr && !document.getElementById(QR_BTN_ID)) {
           mountQrButton();
           setupQrObserver();
@@ -2342,6 +2453,24 @@
       console.warn('[' + PLUGIN_NAME + '] init error:', e);
     }
   }
+
+  // 尽早注册 QR助手 第三方 API，避免因插件加载顺序晚于 QR助手 扫描而漏掉
+  try {
+    let earlyQraEnabled = true;
+    try {
+      const cached = window.localStorage?.getItem(STORAGE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && Number(parsed.version) >= 3 && parsed.showInQrAssistant === false) {
+          earlyQraEnabled = false;
+        }
+      }
+    } catch (e) {}
+    if (earlyQraEnabled) {
+      state.showInQrAssistant = true;
+      registerQrAssistantApi();
+    }
+  } catch (e) {}
 
   try {
     const bus = getEventBus();

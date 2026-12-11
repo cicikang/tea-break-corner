@@ -1,5 +1,5 @@
 /* ==========================================================================
-   茶歇角 (tea-break-corner) v1.1.0
+   茶歇角 (tea-break-corner) v1.1.1
    浮窗模式 + 毛玻璃材质 + 外观深度自定义 + 顶部栏与 Quick Reply 双入口
    全部样式使用 tbc- 前缀隔离，不污染酒馆原生样式
    ========================================================================== */
@@ -83,6 +83,40 @@
 }
 
 .tbc-qr-btn svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+
+/* --- QR助手 第三方 API 捕获宿主与按钮样式 --- */
+.tbc-qra-host {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tbc-qra-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 10px;
+  min-height: 28px;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tbc-qra-btn svg {
   width: 15px;
   height: 15px;
   display: block;
