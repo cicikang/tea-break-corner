@@ -3,11 +3,10 @@
 
   const PLUGIN_ID = 'tea-break-corner';
   const PLUGIN_NAME = '茶歇角';
-  const PLUGIN_VERSION = '1.1.5';
+  const PLUGIN_VERSION = '1.1.4';
   const STORAGE_KEY = 'tbc_state_v1';
   const IDB_NAME = 'tbc_novel_cache_v1';
   const IDB_STORE = 'novels';
-  const BG_IDB_PREFIX = '__tbc_bg_img_';
   const ROOT_ID = 'tbc-root';
   const TOPBAR_DRAWER_ID = 'tbc-topbar-drawer';
   const TOPBAR_BTN_ID = 'tbc-entry-topbar';
@@ -16,11 +15,6 @@
   const EXT_PANEL_ID = 'tbc-ext-settings-panel';
 
   const CHANGELOG = [
-    {
-      version: '1.1.5',
-      date: '2026-12-11',
-      notes: '新增独立「外观与背景自定义」窗口：支持上传本地图片作为书架背景（自动缓存并同步至酒馆服务端实现跨设备一致），新增「阅读时同样统一背景」开关以及背景遮罩深浅、背景模糊度与填充方式调节。',
-    },
     {
       version: '1.1.4',
       date: '2026-12-11',
@@ -71,7 +65,7 @@
   };
 
   const DEFAULT_STATE = {
-    version: 5,
+    version: 4,
     showInTopbar: true,
     showInQrAssistant: true,
     windowMode: 'float',      // 'float' | 'modal'
@@ -83,14 +77,6 @@
     customBg: '#181a1f',
     customText: '#e2e6ee',
     customAccent: '#c8a87b',
-    bgImageId: '',
-    bgImageFileName: '',
-    bgImageServerPath: '',
-    bgImageUpdatedAt: 0,
-    applyBgToReader: false,
-    bgFit: 'cover',           // 'cover' | 'contain'
-    bgDim: 0.38,              // 0 - 0.85
-    bgBlur: 0,                // 0 - 20 (px)
     fontSize: 16,
     lineHeight: 1.8,
     fontFamily: 'sans',       // 'sans' | 'serif' | 'kai'
@@ -120,7 +106,6 @@
     winModal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>',
     grip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg>',
     resize: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="14" y1="6" x2="6" y2="14"/><line x1="14" y1="10.5" x2="10.5" y2="14"/></svg>',
-    image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-4.5-4.5L7 20"/></svg>',
   };
 
   let initialized = false;
@@ -135,10 +120,6 @@
     tocOpen: false,
     tocKeyword: '',
     settingsOpen: false,
-    customWinOpen: false,
-    bgImageUrl: '',
-    bgImageLoadedId: '',
-    bgImageLoading: false,
     aiGenerating: false,
     replyReady: false,
     lastReplyNoticeAt: 0,
@@ -471,144 +452,6 @@
     } catch (e) {}
   }
 
-  async function uploadBase64FileToServer(safeFileName, base64Data) {
-    try {
-      const headers = await getAuthHeadersAsync();
-      const res = await fetch('/api/files/upload', {
-        method: 'POST',
-        headers: headers,
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          name: safeFileName,
-          data: base64Data,
-        }),
-      });
-      if (!res.ok) {
-        return { ok: false, status: res.status, path: '' };
-      }
-      let json = null;
-      try { json = await res.json(); } catch (e) { json = null; }
-      const path = json?.path || json?.url || ('/user/files/' + encodeURIComponent(safeFileName));
-      return { ok: true, status: res.status, path: path };
-    } catch (e) {
-      console.warn('[' + PLUGIN_NAME + '] uploadBase64FileToServer error:', e);
-      return { ok: false, status: 0, path: '' };
-    }
-  }
-
-  function blobToDataUrl(blob) {
-    return new Promise((resolve, reject) => {
-      try {
-        const reader = new FileReader();
-        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-        reader.onerror = () => reject(reader.error || new Error('FileReader error'));
-        reader.readAsDataURL(blob);
-      } catch (e) {
-        reject(e);
-      }
-    });
-  }
-
-  async function fetchImageDataUrlFromServer(serverPath) {
-    if (!serverPath) return null;
-    try {
-      const res = await fetch(serverPath, { method: 'GET', credentials: 'same-origin' });
-      if (!res.ok) return null;
-      const blob = await res.blob();
-      const dataUrl = await blobToDataUrl(blob);
-      return dataUrl && dataUrl.startsWith('data:image/') ? dataUrl : null;
-    } catch (e) {
-      console.warn('[' + PLUGIN_NAME + '] fetchImageDataUrlFromServer error:', e);
-      return null;
-    }
-  }
-
-  function splitDataUrl(dataUrl) {
-    const idx = String(dataUrl || '').indexOf(',');
-    if (idx === -1) return { mime: 'image/png', base64: '' };
-    const meta = dataUrl.slice(0, idx);
-    const m = meta.match(/data:([^;]+);base64/i);
-    return {
-      mime: m ? m[1].toLowerCase() : 'image/png',
-      base64: dataUrl.slice(idx + 1),
-    };
-  }
-
-  function mimeToExt(mime, fallbackName) {
-    const m = String(mime || '').toLowerCase();
-    if (m.includes('webp')) return 'webp';
-    if (m.includes('jpeg') || m.includes('jpg')) return 'jpg';
-    if (m.includes('png')) return 'png';
-    if (m.includes('gif')) return 'gif';
-    const match = String(fallbackName || '').toLowerCase().match(/\.([a-z0-9]+)$/);
-    return match ? match[1] : 'png';
-  }
-
-  async function processLocalImageFile(file) {
-    const origDataUrl = await blobToDataUrl(file);
-    if (!origDataUrl || !origDataUrl.startsWith('data:image/')) {
-      throw new Error('不是有效的图片文件');
-    }
-
-    const lowerName = (file.name || '').toLowerCase();
-    const isGif = file.type === 'image/gif' || lowerName.endsWith('.gif');
-    // 动图直接保留原文件；体积较小的静态图直接保留原画质；大于 1.2MB 的静态图温和缩放至 1920px 以内方便手机和跨设备同步
-    if (isGif || (file.size && file.size <= 1.2 * 1024 * 1024)) {
-      const parts = splitDataUrl(origDataUrl);
-      return {
-        dataUrl: origDataUrl,
-        base64: parts.base64,
-        ext: mimeToExt(parts.mime, file.name),
-      };
-    }
-
-    try {
-      const img = await new Promise((resolve, reject) => {
-        const el = new Image();
-        el.onload = () => resolve(el);
-        el.onerror = () => reject(new Error('Image load error'));
-        el.src = origDataUrl;
-      });
-      const maxEdge = 1920;
-      let w = img.naturalWidth || img.width || 1280;
-      let h = img.naturalHeight || img.height || 720;
-      if (w > maxEdge || h > maxEdge) {
-        const scale = maxEdge / Math.max(w, h);
-        w = Math.max(1, Math.round(w * scale));
-        h = Math.max(1, Math.round(h * scale));
-      }
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx2d = canvas.getContext('2d');
-      if (ctx2d) {
-        ctx2d.drawImage(img, 0, 0, w, h);
-        let outUrl = '';
-        try { outUrl = canvas.toDataURL('image/webp', 0.86); } catch (e) {}
-        if (!outUrl || !outUrl.startsWith('data:image/webp')) {
-          outUrl = canvas.toDataURL('image/jpeg', 0.86);
-        }
-        if (outUrl && outUrl.length < origDataUrl.length) {
-          const parts = splitDataUrl(outUrl);
-          return {
-            dataUrl: outUrl,
-            base64: parts.base64,
-            ext: mimeToExt(parts.mime, file.name),
-          };
-        }
-      }
-    } catch (e) {
-      console.warn('[' + PLUGIN_NAME + '] image compress skipped, using original:', e);
-    }
-
-    const parts = splitDataUrl(origDataUrl);
-    return {
-      dataUrl: origDataUrl,
-      base64: parts.base64,
-      ext: mimeToExt(parts.mime, file.name),
-    };
-  }
-
   // =========================================================================
   // 4. 双重持久化 + 兼容 v1.0.x 数据迁移 + 跨设备时间戳合并
   // =========================================================================
@@ -641,14 +484,6 @@
     s.customBg = normalizeHex(s.customBg, THEME_PRESETS.dark.bg);
     s.customText = normalizeHex(s.customText, THEME_PRESETS.dark.text);
     s.customAccent = normalizeHex(s.customAccent, THEME_PRESETS.dark.accent);
-    s.bgImageId = typeof s.bgImageId === 'string' ? s.bgImageId : '';
-    s.bgImageFileName = typeof s.bgImageFileName === 'string' ? s.bgImageFileName : '';
-    s.bgImageServerPath = typeof s.bgImageServerPath === 'string' ? s.bgImageServerPath : '';
-    s.bgImageUpdatedAt = Number(s.bgImageUpdatedAt) || 0;
-    s.applyBgToReader = Boolean(s.applyBgToReader);
-    s.bgFit = s.bgFit === 'contain' ? 'contain' : 'cover';
-    s.bgDim = clamp(Number.isFinite(Number(s.bgDim)) ? Number(s.bgDim) : 0.38, 0, 0.85);
-    s.bgBlur = clamp(Number.isFinite(Number(s.bgBlur)) ? Number(s.bgBlur) : 0, 0, 20);
     s.fontSize = clamp(Number(s.fontSize) || 16, 13, 28);
     s.lineHeight = clamp(Number(s.lineHeight) || 1.8, 1.4, 2.4);
     s.fontFamily = ['sans', 'serif', 'kai'].includes(s.fontFamily) ? s.fontFamily : 'sans';
@@ -669,7 +504,7 @@
     s.deletedBooks = s.deletedBooks && typeof s.deletedBooks === 'object' ? s.deletedBooks : {};
     s.lastOpenBookId = typeof s.lastOpenBookId === 'string' ? s.lastOpenBookId : '';
     s.prefsUpdatedAt = Number(s.prefsUpdatedAt) || 0;
-    s.version = 5;
+    s.version = 4;
     return s;
   }
 
@@ -718,14 +553,8 @@
     const useLocalPrefs = local.prefsUpdatedAt > remote.prefsUpdatedAt;
     const prefSrc = useLocalPrefs ? local : remote;
 
-    const useLocalBg = local.bgImageUpdatedAt > remote.bgImageUpdatedAt;
-    const bgSrc = useLocalBg ? local : remote;
-    const otherBg = useLocalBg ? remote : local;
-    const mergedBgServerPath = bgSrc.bgImageServerPath ||
-      (bgSrc.bgImageId && bgSrc.bgImageId === otherBg.bgImageId ? otherBg.bgImageServerPath : '');
-
     return sanitizeState({
-      version: 5,
+      version: 4,
       showInTopbar: prefSrc.showInTopbar,
       showInQrAssistant: prefSrc.showInQrAssistant,
       windowMode: prefSrc.windowMode,
@@ -737,14 +566,6 @@
       customBg: prefSrc.customBg,
       customText: prefSrc.customText,
       customAccent: prefSrc.customAccent,
-      bgImageId: bgSrc.bgImageId,
-      bgImageFileName: bgSrc.bgImageFileName,
-      bgImageServerPath: mergedBgServerPath,
-      bgImageUpdatedAt: Math.max(remote.bgImageUpdatedAt, local.bgImageUpdatedAt),
-      applyBgToReader: prefSrc.applyBgToReader,
-      bgFit: prefSrc.bgFit,
-      bgDim: prefSrc.bgDim,
-      bgBlur: prefSrc.bgBlur,
       fontSize: prefSrc.fontSize,
       lineHeight: prefSrc.lineHeight,
       fontFamily: prefSrc.fontFamily,
@@ -1060,67 +881,8 @@
     root.style.setProperty('--tbc-line-height', String(state.lineHeight));
     root.style.setProperty('--tbc-font-family', FONT_STACKS[state.fontFamily] || FONT_STACKS.sans);
     root.style.setProperty('--tbc-text-indent', state.textIndent ? '2em' : '0');
-    root.style.setProperty('--tbc-bg-fit', state.bgFit === 'contain' ? 'contain' : 'cover');
-    root.style.setProperty('--tbc-bg-dim', String(clamp(state.bgDim, 0, 0.85)));
-    root.style.setProperty('--tbc-bg-blur', clamp(state.bgBlur, 0, 20) + 'px');
 
-    updateBackgroundLayerUI();
     applyWindowGeometry();
-  }
-
-  function updateBackgroundLayerUI() {
-    const bodyEl = document.getElementById('tbc-body');
-    const layerEl = document.getElementById('tbc-bg-layer');
-    if (!bodyEl || !layerEl) return;
-
-    const hasImg = Boolean(state.bgImageId && runtime.bgImageUrl);
-    const shouldShow = hasImg && (runtime.view === 'shelf' || (runtime.view === 'reader' && state.applyBgToReader));
-
-    if (hasImg) {
-      layerEl.style.backgroundImage = 'url("' + runtime.bgImageUrl.replace(/"/g, '\"') + '")';
-    } else {
-      layerEl.style.backgroundImage = '';
-    }
-    layerEl.classList.toggle('tbc-bg-blurred', Number(state.bgBlur) > 0);
-    bodyEl.classList.toggle('tbc-has-bg', shouldShow);
-  }
-
-  async function ensureBgImageLoaded() {
-    if (!state.bgImageId) {
-      runtime.bgImageUrl = '';
-      runtime.bgImageLoadedId = '';
-      updateBackgroundLayerUI();
-      if (runtime.customWinOpen) renderCustomWindow();
-      return;
-    }
-
-    if (runtime.bgImageLoadedId === state.bgImageId && runtime.bgImageUrl) {
-      updateBackgroundLayerUI();
-      return;
-    }
-
-    if (runtime.bgImageLoading) return;
-    runtime.bgImageLoading = true;
-    const targetId = state.bgImageId;
-    try {
-      let dataUrl = await idbGet(BG_IDB_PREFIX + targetId);
-      if (!dataUrl && state.bgImageServerPath) {
-        dataUrl = await fetchImageDataUrlFromServer(state.bgImageServerPath);
-        if (dataUrl) {
-          await idbPut(BG_IDB_PREFIX + targetId, dataUrl);
-        }
-      }
-      if (state.bgImageId === targetId) {
-        runtime.bgImageUrl = dataUrl || '';
-        runtime.bgImageLoadedId = dataUrl ? targetId : '';
-        updateBackgroundLayerUI();
-        if (runtime.customWinOpen) renderCustomWindow();
-      }
-    } catch (e) {
-      console.warn('[' + PLUGIN_NAME + '] ensureBgImageLoaded failed:', e);
-    } finally {
-      runtime.bgImageLoading = false;
-    }
   }
 
   function getTopBarBottomOffset() {
@@ -1206,8 +968,6 @@
       '    </div>',
       '  </div>',
       '  <div class="tbc-body" id="tbc-body">',
-      '    <div class="tbc-bg-layer" id="tbc-bg-layer" aria-hidden="true"></div>',
-      '    <div class="tbc-bg-scrim" id="tbc-bg-scrim" aria-hidden="true"></div>',
       '    <div class="tbc-shelf-view" id="tbc-shelf-view"></div>',
       '    <div class="tbc-reader-view" id="tbc-reader-view" style="display:none">',
       '      <div class="tbc-reader-scroll" id="tbc-reader-scroll"></div>',
@@ -1229,11 +989,6 @@
       '  <div class="tbc-resize-handle" id="tbc-resize-handle" title="拖拽调整浮窗大小">' + ICONS.resize + '</div>',
       '  <div class="tbc-toast" id="tbc-toast"></div>',
       '  <input type="file" id="tbc-file-input" class="tbc-file-input" accept=".txt,text/plain" multiple />',
-      '  <input type="file" id="tbc-bg-file-input" class="tbc-file-input" accept="image/*" />',
-      '</div>',
-      '<div class="tbc-custom-overlay" id="tbc-custom-overlay" role="dialog" aria-modal="true" aria-label="外观与背景自定义">',
-      '  <div class="tbc-custom-backdrop" data-tbc-action="close-custom-win"></div>',
-      '  <div class="tbc-custom-dialog" id="tbc-custom-dialog"></div>',
       '</div>',
     ].join('\n');
 
@@ -1697,7 +1452,6 @@
 
     shelfEl.style.display = '';
     readerEl.style.display = 'none';
-    updateBackgroundLayerUI();
     renderHeader();
 
     const books = state.books.slice().sort(
@@ -1837,10 +1591,6 @@
       '  <label class="tbc-color-item"><span>文字</span><input type="color" class="tbc-color-input" value="' + escapeHtml(pal.text) + '" data-tbc-input="custom-text" /></label>',
       '  <label class="tbc-color-item"><span>点缀</span><input type="color" class="tbc-color-input" value="' + escapeHtml(pal.accent) + '" data-tbc-input="custom-accent" /></label>',
       '</div>',
-      '<button type="button" class="tbc-custom-entry-btn" data-tbc-action="open-custom-win">',
-      '  <span class="tbc-custom-entry-left">' + ICONS.image + '<span>书架背景与外观自定义</span></span>',
-      '  <span class="tbc-custom-entry-right"><span>' + (state.bgImageId ? (state.applyBgToReader ? '全区生效' : '书架生效') : '去设置') + '</span>' + ICONS.next + '</span>',
-      '</button>',
 
       '<div class="tbc-setting-divider"></div>',
       '<div class="tbc-setting-group-title">排版样式</div>',
@@ -1888,126 +1638,6 @@
       '<div class="tbc-setting-footer">',
       '  <button type="button" class="tbc-reset-link" data-tbc-action="reset-float-pos">重置浮窗位置</button>',
       '  <button type="button" class="tbc-reset-link" data-tbc-action="reset-defaults">恢复默认外观</button>',
-      '</div>',
-    ].join('');
-  }
-
-  function renderCustomWindow() {
-    const dialog = document.getElementById('tbc-custom-dialog');
-    if (!dialog) return;
-
-    const pal = getActivePalette();
-    const hasBg = Boolean(state.bgImageId);
-    const hasLoadedImg = Boolean(hasBg && runtime.bgImageUrl);
-    const synced = Boolean(state.bgImageServerPath);
-    const dimPct = Math.round(clamp(state.bgDim, 0, 0.85) * 100);
-    const blurPx = Math.round(clamp(state.bgBlur, 0, 20));
-
-    let previewInner = '';
-    if (hasLoadedImg) {
-      const safeUrl = runtime.bgImageUrl.replace(/"/g, '\"');
-      previewInner = [
-        '<div class="tbc-bg-preview-img' + (blurPx > 0 ? ' tbc-bg-blurred' : '') + '" style="background-image:url('' + safeUrl + '');"></div>',
-        '<div class="tbc-bg-preview-scrim"></div>',
-        '<div class="tbc-bg-preview-sample">',
-        '  <div class="tbc-bg-preview-sample-title">' + (state.applyBgToReader ? '书架与阅读统一背景预览' : '书架卡片背景预览') + '</div>',
-        '  <div class="tbc-bg-preview-sample-text">可配合下方遮罩深浅与模糊度，让书名与正文始终清晰易读。</div>',
-        '</div>',
-      ].join('');
-    } else if (hasBg) {
-      previewInner = [
-        '<div class="tbc-bg-preview-empty">',
-        '  ' + ICONS.image,
-        '  <span>正在加载已同步的背景图片...</span>',
-        '</div>',
-      ].join('');
-    } else {
-      previewInner = [
-        '<div class="tbc-bg-preview-empty">',
-        '  ' + ICONS.image,
-        '  <span>暂未设置自定义背景图片</span>',
-        '  <span>支持 JPG / PNG / WebP / GIF 本地上传</span>',
-        '</div>',
-      ].join('');
-    }
-
-    const statusBadge = hasBg
-      ? (synced
-          ? '<span class="tbc-badge tbc-badge-sync">跨设备已同步</span>'
-          : '<span class="tbc-badge tbc-badge-local">仅本机缓存</span>')
-      : '';
-
-    const retryBtn = hasBg && !synced
-      ? '<button type="button" class="tbc-icon-btn" data-tbc-action="retry-sync-bg" title="重新同步背景图到酒馆服务端">' + ICONS.sync + '</button>'
-      : '';
-
-    dialog.innerHTML = [
-      '<div class="tbc-custom-head">',
-      '  <span class="tbc-custom-title">' + ICONS.image + '<span>外观与背景自定义</span></span>',
-      '  <button type="button" class="tbc-icon-btn" data-tbc-action="close-custom-win" title="关闭窗口">' + ICONS.close + '</button>',
-      '</div>',
-      '<div class="tbc-custom-body">',
-      '  <div class="tbc-setting-group-title">书架背景图片</div>',
-      '  <div class="tbc-bg-preview">' + previewInner + '</div>',
-      '  <div class="tbc-bg-actions-row">',
-      '    <div class="tbc-bg-actions-left">',
-      '      <button type="button" class="tbc-primary-btn" data-tbc-action="trigger-bg-upload">' + ICONS.upload + '<span>' + (hasBg ? '更换本地图片' : '上传本地图片') + '</span></button>',
-      '      <button type="button" class="tbc-ghost-btn" data-tbc-action="clear-bg-image"' + (hasBg ? '' : ' disabled') + '>' + ICONS.trash + '<span>清除背景</span></button>',
-      '    </div>',
-      '    <div class="tbc-bg-actions-right">',
-      '      ' + statusBadge,
-      '      ' + retryBtn,
-      '    </div>',
-      '  </div>',
-      '  <div class="tbc-setting-row">',
-      '    <div class="tbc-setting-col">',
-      '      <span class="tbc-setting-label">阅读时同样统一背景</span>',
-      '      <span class="tbc-setting-sub">' + (state.applyBgToReader ? '当前：书架与阅读正文统一显示背景图' : '当前：仅书架显示背景图，阅读时保持纯净底色') + '</span>',
-      '    </div>',
-      '    <button type="button" class="tbc-switch' + (state.applyBgToReader ? ' tbc-on' : '') + '" data-tbc-action="toggle-bg-reader" aria-label="切换阅读时是否统一背景"><span class="tbc-switch-thumb"></span></button>',
-      '  </div>',
-      '  <div class="tbc-setting-row">',
-      '    <span class="tbc-setting-label">图片填充</span>',
-      '    <div class="tbc-seg-group">',
-      '      <button type="button" class="tbc-seg-btn' + (state.bgFit === 'cover' ? ' tbc-active' : '') + '" data-tbc-action="set-bg-fit" data-fit="cover">铺满裁切</button>',
-      '      <button type="button" class="tbc-seg-btn' + (state.bgFit === 'contain' ? ' tbc-active' : '') + '" data-tbc-action="set-bg-fit" data-fit="contain">完整显示</button>',
-      '    </div>',
-      '  </div>',
-      '  <div class="tbc-setting-row">',
-      '    <span class="tbc-setting-label">背景遮罩</span>',
-      '    <div class="tbc-range-wrap">',
-      '      <input type="range" class="tbc-range" min="0" max="85" step="1" value="' + dimPct + '" data-tbc-input="bg-dim" />',
-      '      <span class="tbc-range-val" id="tbc-val-bg-dim">' + dimPct + '%</span>',
-      '    </div>',
-      '  </div>',
-      '  <div class="tbc-setting-row">',
-      '    <span class="tbc-setting-label">背景模糊</span>',
-      '    <div class="tbc-range-wrap">',
-      '      <input type="range" class="tbc-range" min="0" max="20" step="1" value="' + blurPx + '" data-tbc-input="bg-blur" />',
-      '      <span class="tbc-range-val" id="tbc-val-bg-blur">' + blurPx + 'px</span>',
-      '    </div>',
-      '  </div>',
-      '  <div class="tbc-setting-divider"></div>',
-      '  <div class="tbc-setting-group-title">主题与自定义配色</div>',
-      '  <div class="tbc-setting-row">',
-      '    <span class="tbc-setting-label">主题预设</span>',
-      '    <div class="tbc-seg-group">',
-      '      <button type="button" class="tbc-seg-btn' + (state.theme === 'auto' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="auto">随主题</button>',
-      '      <button type="button" class="tbc-seg-btn' + (state.theme === 'dark' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="dark">夜间</button>',
-      '      <button type="button" class="tbc-seg-btn' + (state.theme === 'sepia' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="sepia">护眼</button>',
-      '      <button type="button" class="tbc-seg-btn' + (state.theme === 'light' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="light">日间</button>',
-      '      <button type="button" class="tbc-seg-btn' + (state.theme === 'custom' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="custom">自定</button>',
-      '    </div>',
-      '  </div>',
-      '  <div class="tbc-color-row">',
-      '    <label class="tbc-color-item"><span>底色</span><input type="color" class="tbc-color-input" value="' + escapeHtml(pal.bg) + '" data-tbc-input="custom-bg" /></label>',
-      '    <label class="tbc-color-item"><span>文字</span><input type="color" class="tbc-color-input" value="' + escapeHtml(pal.text) + '" data-tbc-input="custom-text" /></label>',
-      '    <label class="tbc-color-item"><span>点缀</span><input type="color" class="tbc-color-input" value="' + escapeHtml(pal.accent) + '" data-tbc-input="custom-accent" /></label>',
-      '  </div>',
-      '</div>',
-      '<div class="tbc-custom-foot">',
-      '  <button type="button" class="tbc-reset-link" data-tbc-action="reset-custom-bg-theme">恢复默认背景与配色</button>',
-      '  <button type="button" class="tbc-primary-btn" data-tbc-action="close-custom-win">完成</button>',
       '</div>',
     ].join('');
   }
@@ -2133,123 +1763,6 @@
     renderHeader();
   }
 
-  function openCustomWindow() {
-    closeOverlays();
-    runtime.customWinOpen = true;
-    const overlay = document.getElementById('tbc-custom-overlay');
-    if (overlay) {
-      renderCustomWindow();
-      overlay.classList.add('tbc-show');
-    }
-    ensureBgImageLoaded();
-  }
-
-  function closeCustomWindow() {
-    runtime.customWinOpen = false;
-    const overlay = document.getElementById('tbc-custom-overlay');
-    if (overlay) overlay.classList.remove('tbc-show');
-  }
-
-  async function handleBgImageUpload(fileList) {
-    if (!fileList || fileList.length === 0) return;
-    const file = fileList[0];
-    if (!file) return;
-
-    const lower = (file.name || '').toLowerCase();
-    const validExt = /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(lower);
-    if (!validExt && !(file.type && file.type.startsWith('image/'))) {
-      showToast('请选择图片格式文件（JPG / PNG / WebP / GIF）', 3000);
-      return;
-    }
-
-    showToast('正在处理并保存背景图片...', 4000);
-
-    try {
-      const processed = await processLocalImageFile(file);
-      const oldId = state.bgImageId;
-      const oldServerPath = state.bgImageServerPath;
-
-      const bgId = 'bg_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
-      const safeName = 'tbc_' + bgId + '.' + processed.ext;
-
-      await idbPut(BG_IDB_PREFIX + bgId, processed.dataUrl);
-      const uploadRes = await uploadBase64FileToServer(safeName, processed.base64);
-
-      state.bgImageId = bgId;
-      state.bgImageFileName = safeName;
-      state.bgImageServerPath = uploadRes.ok ? uploadRes.path : '';
-      state.bgImageUpdatedAt = Date.now();
-      runtime.bgImageUrl = processed.dataUrl;
-      runtime.bgImageLoadedId = bgId;
-
-      persistState(true);
-      applyAppearanceVars();
-      if (runtime.customWinOpen) renderCustomWindow();
-      if (runtime.settingsOpen) renderSettingsPanel();
-
-      // 异步清理旧背景图资源
-      if (oldId && oldId !== bgId) {
-        idbDelete(BG_IDB_PREFIX + oldId);
-      }
-      if (oldServerPath && oldServerPath !== state.bgImageServerPath) {
-        deleteFileFromServer(oldServerPath);
-      }
-
-      if (uploadRes.ok) {
-        showToast('背景图片已应用并同步至服务端，手机与电脑均可显示', 3000);
-      } else {
-        showToast('背景图片已在本机生效（服务端同步未成功，可点同步按钮重试）', 3600);
-      }
-    } catch (e) {
-      console.warn('[' + PLUGIN_NAME + '] handleBgImageUpload failed:', e);
-      showToast('读取图片失败，请换一张图片重试', 3000);
-    }
-  }
-
-  async function retrySyncBgImage() {
-    if (!state.bgImageId) return;
-    const dataUrl = runtime.bgImageUrl || (await idbGet(BG_IDB_PREFIX + state.bgImageId));
-    if (!dataUrl) {
-      showToast('本机缓存未找到背景图片，请重新上传', 2800);
-      return;
-    }
-    showToast('正在同步背景图片到酒馆服务端...', 3000);
-    const parts = splitDataUrl(dataUrl);
-    const safeName = state.bgImageFileName || ('tbc_' + state.bgImageId + '.' + mimeToExt(parts.mime, ''));
-    const res = await uploadBase64FileToServer(safeName, parts.base64);
-    if (res.ok) {
-      state.bgImageFileName = safeName;
-      state.bgImageServerPath = res.path;
-      state.bgImageUpdatedAt = Date.now();
-      persistState(true);
-      if (runtime.customWinOpen) renderCustomWindow();
-      showToast('背景图片同步成功，其他设备已可直接显示', 2600);
-    } else {
-      showToast('同步失败（状态码 ' + res.status + '），可能是图片超出服务端限制', 3600);
-    }
-  }
-
-  async function clearBgImage(silent) {
-    const oldId = state.bgImageId;
-    const oldServerPath = state.bgImageServerPath;
-    state.bgImageId = '';
-    state.bgImageFileName = '';
-    state.bgImageServerPath = '';
-    state.bgImageUpdatedAt = Date.now();
-    runtime.bgImageUrl = '';
-    runtime.bgImageLoadedId = '';
-
-    persistState(true);
-    applyAppearanceVars();
-    if (runtime.customWinOpen) renderCustomWindow();
-    if (runtime.settingsOpen) renderSettingsPanel();
-
-    if (oldId) await idbDelete(BG_IDB_PREFIX + oldId);
-    if (oldServerPath) deleteFileFromServer(oldServerPath);
-
-    if (!silent) showToast('已清除自定义背景图片');
-  }
-
   function openModal() {
     loadAndMergeState();
     runtime.collapsed = false;
@@ -2262,15 +1775,12 @@
     runtime.isOpen = true;
     runtime.replyReady = false;
     closeOverlays();
-    closeCustomWindow();
     updateReplyBannerUI();
     root.classList.add('tbc-open');
     applyWindowGeometry();
     syncTopbarActiveState();
-    ensureBgImageLoaded();
 
     if (runtime.view === 'reader' && state.books.some((b) => b.id === runtime.currentBookId)) {
-      updateBackgroundLayerUI();
       renderHeader();
     } else {
       runtime.view = 'shelf';
@@ -2284,7 +1794,6 @@
       saveCurrentScrollProgress(true);
     }
     closeOverlays();
-    closeCustomWindow();
     runtime.isOpen = false;
     runtime.collapsed = false;
     runtime.replyReady = false;
@@ -2355,9 +1864,6 @@
   }
 
   function resetAppearanceDefaults() {
-    const oldBgId = state.bgImageId;
-    const oldBgPath = state.bgImageServerPath;
-
     state.windowMode = DEFAULT_STATE.windowMode;
     state.glassEnabled = DEFAULT_STATE.glassEnabled;
     state.glassOpacity = DEFAULT_STATE.glassOpacity;
@@ -2367,16 +1873,6 @@
     state.customBg = DEFAULT_STATE.customBg;
     state.customText = DEFAULT_STATE.customText;
     state.customAccent = DEFAULT_STATE.customAccent;
-    state.bgImageId = '';
-    state.bgImageFileName = '';
-    state.bgImageServerPath = '';
-    state.bgImageUpdatedAt = Date.now();
-    state.applyBgToReader = DEFAULT_STATE.applyBgToReader;
-    state.bgFit = DEFAULT_STATE.bgFit;
-    state.bgDim = DEFAULT_STATE.bgDim;
-    state.bgBlur = DEFAULT_STATE.bgBlur;
-    runtime.bgImageUrl = '';
-    runtime.bgImageLoadedId = '';
     state.fontSize = DEFAULT_STATE.fontSize;
     state.lineHeight = DEFAULT_STATE.lineHeight;
     state.fontFamily = DEFAULT_STATE.fontFamily;
@@ -2393,9 +1889,6 @@
     syncExtSettingsUI();
     renderHeader();
     if (runtime.settingsOpen) renderSettingsPanel();
-    if (runtime.customWinOpen) renderCustomWindow();
-    if (oldBgId) idbDelete(BG_IDB_PREFIX + oldBgId);
-    if (oldBgPath) deleteFileFromServer(oldBgPath);
     showToast('已恢复默认毛玻璃浮窗外观（书架小说不受影响）');
   }
 
@@ -2505,7 +1998,6 @@
     const footerEl = document.getElementById('tbc-reader-footer');
     if (shelfEl) shelfEl.style.display = 'none';
     if (readerEl) readerEl.style.display = 'flex';
-    updateBackgroundLayerUI();
     renderHeader();
 
     if (scrollEl) {
@@ -2616,22 +2108,6 @@
         const v = document.getElementById('tbc-val-radius');
         if (v) v.textContent = px + 'px';
         applyAppearanceVars();
-      } else if (kind === 'bg-dim') {
-        const pct = clamp(Number(el.value) || 0, 0, 85);
-        state.bgDim = Number((pct / 100).toFixed(2));
-        state.prefsUpdatedAt = Date.now();
-        const v = document.getElementById('tbc-val-bg-dim');
-        if (v) v.textContent = pct + '%';
-        applyAppearanceVars();
-      } else if (kind === 'bg-blur') {
-        const px = clamp(Number(el.value) || 0, 0, 20);
-        state.bgBlur = px;
-        state.prefsUpdatedAt = Date.now();
-        const v = document.getElementById('tbc-val-bg-blur');
-        if (v) v.textContent = px + 'px';
-        applyAppearanceVars();
-        const previewImg = document.querySelector('#tbc-custom-dialog .tbc-bg-preview-img');
-        if (previewImg) previewImg.classList.toggle('tbc-bg-blurred', px > 0);
       } else if (kind === 'custom-bg' || kind === 'custom-text' || kind === 'custom-accent') {
         const pal = getActivePalette();
         if (state.theme !== 'custom') {
@@ -2656,8 +2132,7 @@
       if (!kind) return;
       persistState(false);
       if (kind.startsWith('custom-') || kind === 'glass-opacity' || kind === 'glass-blur') {
-        if (runtime.settingsOpen) renderSettingsPanel();
-        if (runtime.customWinOpen) renderCustomWindow();
+        renderSettingsPanel();
       }
     });
 
@@ -2673,7 +2148,7 @@
       const action = target.getAttribute('data-tbc-action');
       if (!action) return;
 
-      if (action !== 'trigger-upload' && action !== 'trigger-bg-upload') {
+      if (action !== 'trigger-upload') {
         e.preventDefault();
       }
 
@@ -2729,59 +2204,6 @@
           }
           break;
         }
-        case 'open-custom-win':
-          openCustomWindow();
-          break;
-        case 'close-custom-win':
-          closeCustomWindow();
-          break;
-        case 'trigger-bg-upload': {
-          const inp = document.getElementById('tbc-bg-file-input');
-          if (inp) {
-            inp.value = '';
-            inp.click();
-          }
-          break;
-        }
-        case 'clear-bg-image':
-          clearBgImage(false);
-          break;
-        case 'retry-sync-bg':
-          retrySyncBgImage();
-          break;
-        case 'toggle-bg-reader':
-          state.applyBgToReader = !state.applyBgToReader;
-          state.prefsUpdatedAt = Date.now();
-          applyAppearanceVars();
-          if (runtime.customWinOpen) renderCustomWindow();
-          if (runtime.settingsOpen) renderSettingsPanel();
-          persistState(false);
-          showToast(state.applyBgToReader ? '阅读过程中将同样统一使用此背景' : '已设为仅书架显示背景图');
-          break;
-        case 'set-bg-fit': {
-          const fit = target.getAttribute('data-fit');
-          if (fit === 'cover' || fit === 'contain') {
-            state.bgFit = fit;
-            state.prefsUpdatedAt = Date.now();
-            applyAppearanceVars();
-            if (runtime.customWinOpen) renderCustomWindow();
-            persistState(false);
-          }
-          break;
-        }
-        case 'reset-custom-bg-theme':
-          state.theme = DEFAULT_STATE.theme;
-          state.customBg = DEFAULT_STATE.customBg;
-          state.customText = DEFAULT_STATE.customText;
-          state.customAccent = DEFAULT_STATE.customAccent;
-          state.applyBgToReader = DEFAULT_STATE.applyBgToReader;
-          state.bgFit = DEFAULT_STATE.bgFit;
-          state.bgDim = DEFAULT_STATE.bgDim;
-          state.bgBlur = DEFAULT_STATE.bgBlur;
-          state.prefsUpdatedAt = Date.now();
-          clearBgImage(true);
-          showToast('已恢复默认背景与配色');
-          break;
         case 'open-book': {
           const bookId = target.getAttribute('data-book-id');
           if (bookId) openBook(bookId);
@@ -2897,8 +2319,7 @@
             state.theme = theme;
             state.prefsUpdatedAt = Date.now();
             applyAppearanceVars();
-            if (runtime.settingsOpen) renderSettingsPanel();
-            if (runtime.customWinOpen) renderCustomWindow();
+            renderSettingsPanel();
             persistState(false);
           }
           break;
@@ -2932,13 +2353,6 @@
       });
     }
 
-    const bgFileInput = document.getElementById('tbc-bg-file-input');
-    if (bgFileInput) {
-      bgFileInput.addEventListener('change', (e) => {
-        handleBgImageUpload(e.target.files);
-      });
-    }
-
     const scrollEl = document.getElementById('tbc-reader-scroll');
     if (scrollEl) {
       scrollEl.addEventListener('scroll', () => {
@@ -2959,17 +2373,14 @@
       if (!runtime.isOpen) return;
       const tag = (e.target && e.target.tagName) || '';
       if (e.key === 'Escape') {
-        if (runtime.customWinOpen) {
-          e.preventDefault();
-          closeCustomWindow();
-        } else if (runtime.tocOpen || runtime.settingsOpen) {
+        if (runtime.tocOpen || runtime.settingsOpen) {
           e.preventDefault();
           closeOverlays();
         } else if (state.windowMode === 'modal') {
           e.preventDefault();
           closeModal();
         }
-      } else if (runtime.view === 'reader' && !runtime.customWinOpen && !runtime.tocOpen && !runtime.settingsOpen && !runtime.collapsed) {
+      } else if (runtime.view === 'reader' && !runtime.tocOpen && !runtime.settingsOpen && !runtime.collapsed) {
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         const book = state.books.find((b) => b.id === runtime.currentBookId);
         if (!book) return;
@@ -3063,7 +2474,6 @@
     mountExtensionsSettingsPanel();
     bindSillyTavernEvents();
     registerSlashCommandSafe();
-    ensureBgImageLoaded();
 
     setTimeout(() => {
       try {
