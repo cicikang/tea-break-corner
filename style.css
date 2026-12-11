@@ -1,11 +1,18 @@
 /* ==========================================================================
-   茶歇角 (tea-break-corner) v1.1.2
-   浮窗模式 + 毛玻璃材质 + 外观深度自定义 + 顶部栏与 Quick Reply 双入口
+   茶歇角 (tea-break-corner) v1.1.4
+   浮窗模式 + 毛玻璃材质 + 外观深度自定义 + 顶部栏与 QR助手 双入口
    全部样式使用 tbc- 前缀隔离，不污染酒馆原生样式
    ========================================================================== */
 
-/* --- 顶部状态栏入口（原生 .drawer > .drawer-toggle > .drawer-icon 结构，自动继承主题美化） --- */
+/* --- 顶部状态栏入口（原生 .drawer > .drawer-toggle > .drawer-icon，严格对齐 --topBarIconSize 与主题配色） --- */
 #tbc-topbar-drawer.drawer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+#tbc-topbar-drawer .drawer-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -15,64 +22,21 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  font-size: var(--topBarIconSize, calc(var(--mainFontSize, 15px) * 1.5));
+  width: var(--topBarIconSize, calc(var(--mainFontSize, 15px) * 1.5));
+  height: var(--topBarIconSize, calc(var(--mainFontSize, 15px) * 1.5));
   cursor: pointer;
   line-height: 1;
+  transition: filter 0.18s ease, opacity 0.18s ease, color 0.18s ease;
 }
 
 #tbc-entry-topbar.drawer-icon svg {
-  width: 1.05em;
-  height: 1.05em;
+  width: 0.92em;
+  height: 0.92em;
   display: block;
   pointer-events: none;
   stroke: currentColor;
 }
-
-/* --- Quick Reply 栏目入口按钮与兼容挂载槽 --- */
-#qr--bar.tbc-qr-bar-force {
-  display: flex !important;
-  visibility: visible !important;
-}
-
-.tbc-qr-fallback-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding: 4px 6px 2px;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.tbc-qr-slot {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.tbc-qr-btn {
-  position: relative;
-  display: inline-flex !important;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 4px 10px !important;
-  min-height: 28px;
-  font-size: 12.5px;
-  line-height: 1.2;
-  white-space: nowrap;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.tbc-qr-btn svg {
-  width: 15px;
-  height: 15px;
-  display: block;
-  pointer-events: none;
-  flex-shrink: 0;
-}
-
 
 /* --- QR助手 第三方 API 捕获宿主与按钮样式 --- */
 .tbc-qra-host {
@@ -97,6 +61,7 @@
   line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
+  color: inherit;
 }
 
 .tbc-qra-btn svg {
@@ -108,21 +73,27 @@
 }
 
 /* --- 扩展设置页（原生 .inline-drawer 折叠抽屉结构，完全继承酒馆美化主题） --- */
+#tbc-ext-settings-panel {
+  margin-bottom: 4px;
+}
+
 #tbc-ext-settings-panel .tbc-ext-content {
-  padding: 8px 6px 10px;
+  padding: 10px 8px 12px;
 }
 
 #tbc-ext-settings-panel .tbc-ext-header-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
 }
 
 #tbc-ext-settings-panel .tbc-ext-ver {
-  font-size: 0.82em;
+  font-size: 0.8em;
   font-weight: normal;
-  opacity: 0.65;
+  opacity: 0.68;
   margin-left: 4px;
+  letter-spacing: 0;
 }
 
 #tbc-ext-settings-panel .tbc-ext-checks {
@@ -332,7 +303,9 @@
   gap: 6px;
   padding: 9px 12px;
   min-height: 50px;
-  background: var(--tbc-surface);
+  background-color: var(--tbc-surface);
+  background-image: var(--tbc-header-pattern, none);
+  background-size: var(--tbc-header-pattern-size, auto);
   border-bottom: 1px solid var(--tbc-border);
   flex-shrink: 0;
   user-select: none;
@@ -1163,11 +1136,57 @@
   min-width: 0;
 }
 
-.tbc-range {
+#tbc-root input[type="range"].tbc-range {
+  -webkit-appearance: none !important;
+  appearance: none !important;
   width: 116px;
-  accent-color: var(--tbc-accent);
+  height: 6px !important;
+  border-radius: 999px !important;
+  background: var(--tbc-surface-2) !important;
+  background-image: none !important;
+  border: 1px solid var(--tbc-border) !important;
+  outline: none !important;
   cursor: pointer;
   margin: 0;
+  padding: 0;
+  position: relative;
+}
+
+#tbc-root input[type="range"].tbc-range::before,
+#tbc-root input[type="range"].tbc-range::after {
+  content: none !important;
+  display: none !important;
+  background-image: none !important;
+}
+
+#tbc-root input[type="range"].tbc-range::-webkit-slider-thumb {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  width: 16px !important;
+  height: 16px !important;
+  border-radius: 50% !important;
+  background: var(--tbc-accent) !important;
+  background-image: none !important;
+  border: 2px solid var(--tbc-surface-solid) !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35) !important;
+  cursor: pointer;
+  transition: transform 0.14s ease !important;
+}
+
+#tbc-root input[type="range"].tbc-range::-webkit-slider-thumb:hover {
+  width: 16px !important;
+  height: 16px !important;
+  transform: scale(1.12);
+}
+
+#tbc-root input[type="range"].tbc-range::-moz-range-thumb {
+  width: 16px !important;
+  height: 16px !important;
+  border-radius: 50% !important;
+  background: var(--tbc-accent) !important;
+  border: 2px solid var(--tbc-surface-solid) !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35) !important;
+  cursor: pointer;
 }
 
 .tbc-range-val {
@@ -1306,8 +1325,8 @@
   pointer-events: none !important;
 }
 
-/* 移动端适配 */
-@media (max-width: 640px) {
+/* 移动端适配（对齐常见 768px 断点，保证手机与电脑风格一致） */
+@media (max-width: 768px) {
   #tbc-root.tbc-mode-modal .tbc-modal {
     width: 96vw;
     height: 90dvh;
@@ -1332,5 +1351,10 @@
 
   .tbc-book-chapter {
     max-width: 150px;
+  }
+
+  #tbc-ext-settings-panel .tbc-ext-actions .menu_button {
+    font-size: 13px;
+    padding: 5px 10px;
   }
 }

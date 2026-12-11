@@ -3,21 +3,28 @@
 
   const PLUGIN_ID = 'tea-break-corner';
   const PLUGIN_NAME = '茶歇角';
-  const PLUGIN_VERSION = '1.1.2';
+  const PLUGIN_VERSION = '1.1.4';
   const STORAGE_KEY = 'tbc_state_v1';
   const IDB_NAME = 'tbc_novel_cache_v1';
   const IDB_STORE = 'novels';
   const ROOT_ID = 'tbc-root';
   const TOPBAR_DRAWER_ID = 'tbc-topbar-drawer';
   const TOPBAR_BTN_ID = 'tbc-entry-topbar';
-  const QR_BTN_ID = 'tbc-entry-qr';
-  const QR_SLOT_ID = 'tbc-qr-slot';
-  const QR_FALLBACK_ID = 'tbc-qr-fallback-bar';
   const QRA_HOST_ID = 'tbc-qra-host';
   const QRA_BTN_ID = 'tbc-qr-assistant-btn';
   const EXT_PANEL_ID = 'tbc-ext-settings-panel';
 
   const CHANGELOG = [
+    {
+      version: '1.1.4',
+      date: '2026-12-11',
+      notes: '移除“原生 Quick Reply 栏”设置项及对应的挂载/监听逻辑，仅保留顶部状态栏图标与 QR助手（window.qrAssistantExtensionApi）双入口，界面更简洁、不再触碰原生快捷回复栏 DOM。',
+    },
+    {
+      version: '1.1.3',
+      date: '2026-12-11',
+      notes: '深度适配自定义美化主题（含《寰宇独奏》等）：新增「随主题」动态取色与菱格纹顶栏皮肤；对齐 --topBarIconSize 与 768px 移动端断点；隔离自定义 CSS 对滑块伪元素/图标的全局覆盖；默认浮窗避让顶部状态栏高度。',
+    },
     {
       version: '1.1.2',
       date: '2026-12-11',
@@ -52,22 +59,21 @@
   };
 
   const FONT_STACKS = {
-    sans: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif',
+    sans: 'var(--mainFontFamily, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif)',
     serif: '"Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", "SimSun", Georgia, serif',
     kai: '"Kaiti SC", "STKaiti", "KaiTi", "FangSong", serif',
   };
 
   const DEFAULT_STATE = {
-    version: 3,
+    version: 4,
     showInTopbar: true,
     showInQrAssistant: true,
-    showInQr: false,
     windowMode: 'float',      // 'float' | 'modal'
     glassEnabled: true,
-    glassOpacity: 0.78,       // 0.45 - 0.98
+    glassOpacity: 0.80,       // 0.45 - 0.98
     glassBlur: 16,            // 0 - 32 (px)
-    borderRadius: 16,         // 0 - 28 (px)
-    theme: 'dark',            // 'dark' | 'sepia' | 'light' | 'custom'
+    borderRadius: 14,         // 0 - 28 (px)
+    theme: 'auto',            // 'auto' | 'dark' | 'sepia' | 'light' | 'custom'
     customBg: '#181a1f',
     customText: '#e2e6ee',
     customAccent: '#c8a87b',
@@ -119,8 +125,6 @@
     lastReplyNoticeAt: 0,
     toastTimer: null,
     scrollSaveTimer: null,
-    qrObserver: null,
-    qrRefreshTimer: null,
     pointerDownOnBackdrop: false,
     idbPromise: null,
     dragState: null,
@@ -186,6 +190,17 @@
   function isLightRgb(rgb) {
     const lum = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
     return lum > 0.58;
+  }
+
+  function cssColorToHex(colorStr, fallback) {
+    if (!colorStr) return fallback;
+    const s = String(colorStr).trim();
+    if (/^#[0-9a-fA-F]{3,6}$/.test(s)) return normalizeHex(s, fallback);
+    const m = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)/i);
+    if (!m) return fallback;
+    if (m[4] !== undefined && Number(m[4]) <= 0.02) return fallback;
+    const toHex = (n) => clamp(parseInt(n, 10) || 0, 0, 255).toString(16).padStart(2, '0');
+    return '#' + toHex(m[1]) + toHex(m[2]) + toHex(m[3]);
   }
 
   function formatTime(ts) {
@@ -450,20 +465,22 @@
       s.showInTopbar = true;
     }
     if (srcVer < 3) {
-      // 从 v1.0.x / v1.1.0 升级到 v1.1.1：默认接入 QR助手，关闭强插原生 QR 栏以免与 QR助手 冲突
       s.showInQrAssistant = true;
-      s.showInQr = false;
     } else {
       s.showInQrAssistant = typeof src.showInQrAssistant === 'boolean' ? src.showInQrAssistant : true;
-      s.showInQr = typeof src.showInQr === 'boolean' ? src.showInQr : false;
     }
+    delete s.showInQr;
 
     s.windowMode = s.windowMode === 'modal' ? 'modal' : 'float';
     s.glassEnabled = typeof s.glassEnabled === 'boolean' ? s.glassEnabled : true;
     s.glassOpacity = clamp(Number(s.glassOpacity) || 0.78, 0.45, 0.98);
     s.glassBlur = clamp(Number(s.glassBlur) >= 0 ? Number(s.glassBlur) : 16, 0, 32);
     s.borderRadius = clamp(Number(s.borderRadius) >= 0 ? Number(s.borderRadius) : 16, 0, 28);
-    s.theme = ['dark', 'sepia', 'light', 'custom'].includes(s.theme) ? s.theme : 'dark';
+    if (srcVer < 4 && src.theme === 'dark') {
+      s.theme = 'auto';
+    } else {
+      s.theme = ['auto', 'dark', 'sepia', 'light', 'custom'].includes(s.theme) ? s.theme : 'auto';
+    }
     s.customBg = normalizeHex(s.customBg, THEME_PRESETS.dark.bg);
     s.customText = normalizeHex(s.customText, THEME_PRESETS.dark.text);
     s.customAccent = normalizeHex(s.customAccent, THEME_PRESETS.dark.accent);
@@ -487,7 +504,7 @@
     s.deletedBooks = s.deletedBooks && typeof s.deletedBooks === 'object' ? s.deletedBooks : {};
     s.lastOpenBookId = typeof s.lastOpenBookId === 'string' ? s.lastOpenBookId : '';
     s.prefsUpdatedAt = Number(s.prefsUpdatedAt) || 0;
-    s.version = 3;
+    s.version = 4;
     return s;
   }
 
@@ -537,10 +554,9 @@
     const prefSrc = useLocalPrefs ? local : remote;
 
     return sanitizeState({
-      version: 3,
+      version: 4,
       showInTopbar: prefSrc.showInTopbar,
       showInQrAssistant: prefSrc.showInQrAssistant,
-      showInQr: prefSrc.showInQr,
       windowMode: prefSrc.windowMode,
       glassEnabled: prefSrc.glassEnabled,
       glassOpacity: prefSrc.glassOpacity,
@@ -718,7 +734,93 @@
   // 6. 外观自定义应用 + 浮窗位置/尺寸限位
   // =========================================================================
 
+  function probeLiveHostTheme() {
+    const fallback = {
+      bg: '#121424',
+      surface: '#161839',
+      surface2: '#1c1e47',
+      text: '#e6e2dc',
+      accent: '#fbdbb3',
+      border: '#32345e',
+      headerPattern: 'none',
+      headerPatternSize: 'auto',
+    };
+
+    try {
+      const rootStyle = window.getComputedStyle(document.documentElement);
+      const bodyStyle = document.body ? window.getComputedStyle(document.body) : null;
+
+      // 优先从酒馆扩展折叠标题与顶部栏图标提取当前美化主题色（完美适配《寰宇独奏》等第三方美化）
+      const drawerHeader =
+        document.querySelector('#extensions_settings2 .inline-drawer-toggle.inline-drawer-header') ||
+        document.querySelector('#extensions_settings .inline-drawer-toggle.inline-drawer-header') ||
+        document.querySelector('.inline-drawer-toggle.inline-drawer-header');
+      const topIcon =
+        document.querySelector('#top-settings-holder .drawer-icon.closedIcon') ||
+        document.querySelector('#top-settings-holder .drawer-icon');
+
+      const stTint = rootStyle.getPropertyValue('--SmartThemeBlurTintColor').trim();
+      const stBody = rootStyle.getPropertyValue('--SmartThemeBodyColor').trim();
+      const stBorder = rootStyle.getPropertyValue('--SmartThemeBorderColor').trim();
+
+      let bg = cssColorToHex(stTint, '');
+      let surface = '';
+      let surface2 = '';
+      let accent = '';
+      let border = cssColorToHex(stBorder, '');
+      let headerPattern = 'none';
+      let headerPatternSize = 'auto';
+
+      if (drawerHeader) {
+        const hs = window.getComputedStyle(drawerHeader);
+        const hBg = cssColorToHex(hs.backgroundColor, '');
+        const hColor = cssColorToHex(hs.color, '');
+        const hBorder = cssColorToHex(hs.borderTopColor || hs.borderColor, '');
+        if (hBg) surface = hBg;
+        if (hColor) accent = hColor;
+        if (hBorder) border = hBorder;
+        if (hs.backgroundImage && hs.backgroundImage !== 'none' && hs.backgroundImage.indexOf('gradient') !== -1) {
+          headerPattern = hs.backgroundImage;
+          headerPatternSize = hs.backgroundSize || '25px 30px';
+        }
+      }
+
+      if (!accent && topIcon) {
+        const is = window.getComputedStyle(topIcon);
+        accent = cssColorToHex(is.color, '');
+      }
+
+      const text = cssColorToHex(stBody || (bodyStyle ? bodyStyle.color : ''), fallback.text);
+
+      if (!bg && surface) {
+        const sRgb = hexToRgb(surface);
+        const darker = shiftRgb(sRgb, isLightRgb(sRgb) ? 6 : -8);
+        bg = '#' + [darker.r, darker.g, darker.b].map((n) => n.toString(16).padStart(2, '0')).join('');
+      }
+      if (!bg) bg = fallback.bg;
+      if (!surface) {
+        const bRgb = hexToRgb(bg);
+        const shifted = shiftRgb(bRgb, isLightRgb(bRgb) ? -10 : 10);
+        surface = '#' + [shifted.r, shifted.g, shifted.b].map((n) => n.toString(16).padStart(2, '0')).join('');
+      }
+      if (!surface2) {
+        const sRgb = hexToRgb(surface);
+        const shifted2 = shiftRgb(sRgb, isLightRgb(sRgb) ? -12 : 14);
+        surface2 = '#' + [shifted2.r, shifted2.g, shifted2.b].map((n) => n.toString(16).padStart(2, '0')).join('');
+      }
+      if (!accent) accent = fallback.accent;
+      if (!border) border = fallback.border;
+
+      return { bg, surface, surface2, text, accent, border, headerPattern, headerPatternSize };
+    } catch (e) {
+      return fallback;
+    }
+  }
+
   function getActivePalette() {
+    if (state.theme === 'auto') {
+      return probeLiveHostTheme();
+    }
     if (state.theme === 'custom') {
       return {
         bg: normalizeHex(state.customBg, THEME_PRESETS.dark.bg),
@@ -739,8 +841,14 @@
     const accentRgb = hexToRgb(pal.accent);
     const lightBg = isLightRgb(bgRgb);
 
-    const surfRgb = shiftRgb(bgRgb, lightBg ? -10 : 10);
-    const surf2Rgb = shiftRgb(bgRgb, lightBg ? -22 : 22);
+    const surfRgb = pal.surface ? hexToRgb(pal.surface) : shiftRgb(bgRgb, lightBg ? -10 : 10);
+    const surf2Rgb = pal.surface2 ? hexToRgb(pal.surface2) : shiftRgb(bgRgb, lightBg ? -22 : 22);
+    const borderCss = pal.border
+      ? (function () {
+          const br = hexToRgb(pal.border);
+          return 'rgba(' + br.r + ', ' + br.g + ', ' + br.b + ', 0.85)';
+        })()
+      : (lightBg ? 'rgba(30, 36, 48, 0.14)' : 'rgba(255, 255, 255, 0.14)');
 
     const opacity = state.glassEnabled ? clamp(state.glassOpacity, 0.45, 0.98) : 1;
     const surfaceOpacity = state.glassEnabled ? clamp(opacity + 0.08, 0.55, 0.98) : 1;
@@ -758,14 +866,16 @@
     root.style.setProperty('--tbc-surface-opacity', String(surfaceOpacity));
     root.style.setProperty('--tbc-blur', blurPx + 'px');
     root.style.setProperty('--tbc-radius', state.borderRadius + 'px');
+    root.style.setProperty('--tbc-header-pattern', pal.headerPattern || 'none');
+    root.style.setProperty('--tbc-header-pattern-size', pal.headerPatternSize || 'auto');
 
     root.style.setProperty('--tbc-text', pal.text);
-    root.style.setProperty('--tbc-text-muted', 'rgba(' + textRgb.r + ', ' + textRgb.g + ', ' + textRgb.b + ', 0.62)');
+    root.style.setProperty('--tbc-text-muted', 'rgba(' + textRgb.r + ', ' + textRgb.g + ', ' + textRgb.b + ', 0.65)');
     root.style.setProperty('--tbc-accent', pal.accent);
     root.style.setProperty('--tbc-accent-bg', 'rgba(' + accentRgb.r + ', ' + accentRgb.g + ', ' + accentRgb.b + ', 0.16)');
-    root.style.setProperty('--tbc-border', lightBg ? 'rgba(30, 36, 48, 0.14)' : 'rgba(255, 255, 255, 0.14)');
-    root.style.setProperty('--tbc-glass-highlight', lightBg ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.12)');
-    root.style.setProperty('--tbc-shadow', lightBg ? '0 18px 48px rgba(15, 23, 42, 0.22)' : '0 18px 54px rgba(0, 0, 0, 0.52)');
+    root.style.setProperty('--tbc-border', borderCss);
+    root.style.setProperty('--tbc-glass-highlight', lightBg ? 'rgba(255, 255, 255, 0.55)' : 'rgba(' + accentRgb.r + ', ' + accentRgb.g + ', ' + accentRgb.b + ', 0.16)');
+    root.style.setProperty('--tbc-shadow', lightBg ? '0 18px 48px rgba(15, 23, 42, 0.22)' : '0 18px 54px rgba(0, 0, 0, 0.56)');
 
     root.style.setProperty('--tbc-font-size', state.fontSize + 'px');
     root.style.setProperty('--tbc-line-height', String(state.lineHeight));
@@ -775,14 +885,28 @@
     applyWindowGeometry();
   }
 
+  function getTopBarBottomOffset() {
+    try {
+      const topBar = document.getElementById('top-settings-holder') || document.getElementById('top-bar');
+      if (topBar) {
+        const r = topBar.getBoundingClientRect();
+        if (r && r.bottom > 0 && r.bottom < 120) {
+          return Math.round(r.bottom + 8);
+        }
+      }
+    } catch (e) {}
+    return 52;
+  }
+
   function getDefaultFloatRect() {
     const vw = window.innerWidth || 1024;
     const vh = window.innerHeight || 768;
-    const isMobile = vw <= 640;
+    const topSafe = getTopBarBottomOffset();
+    const isMobile = vw <= 768;
     const w = isMobile ? Math.round(vw * 0.92) : clamp(Math.round(vw * 0.36), 380, 520);
-    const h = isMobile ? Math.round(vh * 0.64) : clamp(Math.round(vh * 0.72), 460, 680);
+    const h = isMobile ? Math.round((vh - topSafe) * 0.68) : clamp(Math.round((vh - topSafe) * 0.76), 460, 680);
     const x = isMobile ? Math.round((vw - w) / 2) : Math.max(16, vw - w - 24);
-    const y = isMobile ? 54 : clamp(Math.round((vh - h) / 2), 52, Math.max(52, vh - h - 20));
+    const y = isMobile ? topSafe : clamp(Math.round((vh - h) / 2), topSafe, Math.max(topSafe, vh - h - 18));
     return { x, y, w, h };
   }
 
@@ -822,7 +946,7 @@
   }
 
   // =========================================================================
-  // 7. DOM 挂载：弹窗根容器 + 顶部栏与 Quick Reply 双入口 + 斜杠命令
+  // 7. DOM 挂载：弹窗根容器 + 顶部栏与 QR助手 双入口 + 斜杠命令
   // =========================================================================
 
   function mountModalRoot() {
@@ -889,17 +1013,6 @@
     if (el && el.parentNode) el.parentNode.removeChild(el);
   }
 
-  function removeQrButton() {
-    const btn = document.getElementById(QR_BTN_ID);
-    if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
-    const slot = document.getElementById(QR_SLOT_ID);
-    if (slot && slot.parentNode) slot.parentNode.removeChild(slot);
-    const fb = document.getElementById(QR_FALLBACK_ID);
-    if (fb && fb.parentNode) fb.parentNode.removeChild(fb);
-    const qrBar = document.getElementById('qr--bar');
-    if (qrBar) qrBar.classList.remove('tbc-qr-bar-force');
-  }
-
   function mountTopbarButton() {
     removeTopbarButton();
     if (!state.showInTopbar) return false;
@@ -943,62 +1056,6 @@
     topHolder.appendChild(drawer);
     syncTopbarActiveState();
     return true;
-  }
-
-  function createQrButtonElement() {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = QR_BTN_ID;
-    btn.className = 'qr--button menu_button interactable tbc-qr-btn';
-    btn.title = '打开或收起茶歇角小说书架';
-    btn.innerHTML = ICONS.book + '<span>茶歇角</span>';
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleModal();
-    });
-    return btn;
-  }
-
-  function mountQrButton() {
-    removeQrButton();
-    if (!state.showInQr) return { mounted: false, mode: 'off' };
-
-    // 1. 优先挂载到酒馆原生 Quick Reply 栏 (#qr--bar)，即使它目前为空而隐藏也能激活显示
-    const qrBar = document.getElementById('qr--bar');
-    if (qrBar) {
-      qrBar.classList.add('tbc-qr-bar-force');
-      const innerButtons = qrBar.querySelector('.qr--buttons');
-      const btn = createQrButtonElement();
-      if (innerButtons) {
-        innerButtons.appendChild(btn);
-      } else {
-        const slot = document.createElement('div');
-        slot.id = QR_SLOT_ID;
-        slot.className = 'qr--buttons tbc-qr-slot';
-        slot.appendChild(btn);
-        qrBar.appendChild(slot);
-      }
-      return { mounted: true, mode: 'native-qr' };
-    }
-
-    // 2. 如果当前酒馆页面完全未生成 #qr--bar（例如未开启内置 Quick Reply 扩展），在输入区顶部建一条同款兼容快捷栏
-    const sendForm = document.getElementById('send_form') || document.getElementById('form_sheld');
-    if (sendForm) {
-      const fb = document.createElement('div');
-      fb.id = QR_FALLBACK_ID;
-      fb.className = 'tbc-qr-fallback-bar';
-      fb.appendChild(createQrButtonElement());
-      const anchor = document.getElementById('nonQRFormItems');
-      if (anchor && anchor.parentNode === sendForm) {
-        sendForm.insertBefore(fb, anchor);
-      } else {
-        sendForm.insertBefore(fb, sendForm.firstChild);
-      }
-      return { mounted: true, mode: 'fallback-bar' };
-    }
-
-    return { mounted: false, mode: 'missing' };
   }
 
   function removeQrAssistantButton() {
@@ -1079,39 +1136,6 @@
   function mountEntryButtons() {
     mountTopbarButton();
     registerQrAssistantApi();
-    return mountQrButton();
-  }
-
-  function setupQrObserver() {
-    if (runtime.qrObserver) {
-      try { runtime.qrObserver.disconnect(); } catch (e) {}
-      runtime.qrObserver = null;
-    }
-    const target = document.getElementById('send_form') || document.getElementById('form_sheld');
-    if (!target || typeof MutationObserver === 'undefined') return;
-
-    runtime.qrObserver = new MutationObserver(() => {
-      if (!state.showInQr) return;
-      const qrBar = document.getElementById('qr--bar');
-      const btn = document.getElementById(QR_BTN_ID);
-      const needsRemount =
-        !btn ||
-        (qrBar && !qrBar.contains(btn)) ||
-        (qrBar && !qrBar.classList.contains('tbc-qr-bar-force'));
-      if (!needsRemount) return;
-
-      if (runtime.qrRefreshTimer) clearTimeout(runtime.qrRefreshTimer);
-      runtime.qrRefreshTimer = setTimeout(() => {
-        if (!state.showInQr) return;
-        const curQr = document.getElementById('qr--bar');
-        const curBtn = document.getElementById(QR_BTN_ID);
-        if (!curBtn || (curQr && !curQr.contains(curBtn)) || (curQr && !curQr.classList.contains('tbc-qr-bar-force'))) {
-          mountQrButton();
-        }
-      }, 220);
-    });
-
-    runtime.qrObserver.observe(target, { childList: true, subtree: true });
   }
 
   // 注册 /tbc 斜杠命令，方便用户也可在 Quick Reply 编辑器里自定义绑定
@@ -1163,7 +1187,6 @@
       '  <div class="tbc-ext-checks">',
       '    <label class="checkbox_label tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-topbar" /><span>显示在顶部状态栏</span></label>',
       '    <label class="checkbox_label tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-qra" /><span>显示在 QR助手 中</span></label>',
-      '    <label class="checkbox_label tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-qr" /><span>原生 Quick Reply 栏</span></label>',
       '  </div>',
       '  <div class="tbc-ext-row">',
       '    <span class="tbc-ext-label">窗口形态</span>',
@@ -1214,9 +1237,6 @@
     document.getElementById('tbc-ext-chk-qra')?.addEventListener('change', (e) => {
       setEntryVisibility('qra', Boolean(e.target.checked));
     });
-    document.getElementById('tbc-ext-chk-qr')?.addEventListener('change', (e) => {
-      setEntryVisibility('qr', Boolean(e.target.checked));
-    });
     document.getElementById('tbc-ext-mode-select')?.addEventListener('change', (e) => {
       setWindowMode(e.target.value === 'modal' ? 'modal' : 'float');
     });
@@ -1237,11 +1257,9 @@
   function syncExtSettingsUI() {
     const chkTop = document.getElementById('tbc-ext-chk-topbar');
     const chkQra = document.getElementById('tbc-ext-chk-qra');
-    const chkQr = document.getElementById('tbc-ext-chk-qr');
     const modeSel = document.getElementById('tbc-ext-mode-select');
     if (chkTop) chkTop.checked = Boolean(state.showInTopbar);
     if (chkQra) chkQra.checked = Boolean(state.showInQrAssistant);
-    if (chkQr) chkQr.checked = Boolean(state.showInQr);
     if (modeSel) modeSel.value = state.windowMode;
   }
 
@@ -1561,6 +1579,7 @@
       '<div class="tbc-setting-row">',
       '  <span class="tbc-setting-label">主题预设</span>',
       '  <div class="tbc-seg-group">',
+      '    <button type="button" class="tbc-seg-btn' + (state.theme === 'auto' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="auto">随主题</button>',
       '    <button type="button" class="tbc-seg-btn' + (state.theme === 'dark' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="dark">夜间</button>',
       '    <button type="button" class="tbc-seg-btn' + (state.theme === 'sepia' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="sepia">护眼</button>',
       '    <button type="button" class="tbc-seg-btn' + (state.theme === 'light' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="light">日间</button>',
@@ -1613,10 +1632,6 @@
       '<div class="tbc-setting-row">',
       '  <span class="tbc-setting-label">QR助手 菜单图标</span>',
       '  <button type="button" class="tbc-switch' + (state.showInQrAssistant ? ' tbc-on' : '') + '" data-tbc-action="toggle-qra" aria-label="切换 QR助手 菜单图标"><span class="tbc-switch-thumb"></span></button>',
-      '</div>',
-      '<div class="tbc-setting-row">',
-      '  <span class="tbc-setting-label">原生 Quick Reply 栏</span>',
-      '  <button type="button" class="tbc-switch' + (state.showInQr ? ' tbc-on' : '') + '" data-tbc-action="toggle-qr" aria-label="切换原生快捷回复栏按钮"><span class="tbc-switch-thumb"></span></button>',
       '</div>',
 
       '<div class="tbc-setting-divider"></div>',
@@ -1822,27 +1837,18 @@
       state.showInTopbar = Boolean(enabled);
     } else if (which === 'qra') {
       state.showInQrAssistant = Boolean(enabled);
-    } else if (which === 'qr') {
-      state.showInQr = Boolean(enabled);
     }
     state.prefsUpdatedAt = Date.now();
     persistState(true);
 
-    const qrRes = mountEntryButtons();
-    setupQrObserver();
+    mountEntryButtons();
     syncExtSettingsUI();
     if (runtime.settingsOpen) renderSettingsPanel();
 
-    if (!state.showInTopbar && !state.showInQrAssistant && !state.showInQr) {
-      showToast('所有快捷入口已关闭，之后可在「扩展」面板或输入 /tbc 打开', 3600);
+    if (!state.showInTopbar && !state.showInQrAssistant) {
+      showToast('两个快捷入口已关闭，之后可在「扩展」面板或输入 /tbc 打开', 3600);
     } else if (which === 'qra') {
       showToast(enabled ? '已注册到 QR助手，若未立刻出现请刷新网页' : '已取消 QR助手 注册，刷新网页后生效', 3200);
-    } else if (which === 'qr' && enabled) {
-      if (qrRes.mode === 'native-qr') {
-        showToast('已添加到原生 Quick Reply 栏');
-      } else if (qrRes.mode === 'fallback-bar') {
-        showToast('已在输入框上方创建兼容快捷入口（也支持 /tbc 指令）', 3400);
-      }
     } else if (which === 'topbar') {
       showToast(enabled ? '已在顶部状态栏显示入口图标' : '已隐藏顶部状态栏入口图标');
     }
@@ -1873,7 +1879,6 @@
     state.textIndent = DEFAULT_STATE.textIndent;
     state.showInTopbar = DEFAULT_STATE.showInTopbar;
     state.showInQrAssistant = DEFAULT_STATE.showInQrAssistant;
-    state.showInQr = DEFAULT_STATE.showInQr;
     state.floatRect = getDefaultFloatRect();
     runtime.collapsed = false;
     state.prefsUpdatedAt = Date.now();
@@ -1881,7 +1886,6 @@
     persistState(true);
     applyAppearanceVars();
     mountEntryButtons();
-    setupQrObserver();
     syncExtSettingsUI();
     renderHeader();
     if (runtime.settingsOpen) renderSettingsPanel();
@@ -2192,9 +2196,6 @@
         case 'toggle-qra':
           setEntryVisibility('qra', !state.showInQrAssistant);
           break;
-        case 'toggle-qr':
-          setEntryVisibility('qr', !state.showInQr);
-          break;
         case 'trigger-upload': {
           const inp = document.getElementById('tbc-file-input');
           if (inp) {
@@ -2314,7 +2315,7 @@
           break;
         case 'set-theme': {
           const theme = target.getAttribute('data-theme');
-          if (['dark', 'sepia', 'light', 'custom'].includes(theme)) {
+          if (['auto', 'dark', 'sepia', 'light', 'custom'].includes(theme)) {
             state.theme = theme;
             state.prefsUpdatedAt = Date.now();
             applyAppearanceVars();
@@ -2457,17 +2458,6 @@
         });
       }
 
-      if (event_types.CHAT_CHANGED) {
-        eventSource.on(event_types.CHAT_CHANGED, () => {
-          if (state.showInQr) {
-            setTimeout(() => {
-              if (!document.getElementById(QR_BTN_ID)) {
-                mountQrButton();
-              }
-            }, 300);
-          }
-        });
-      }
     } catch (e) {
       console.warn('[' + PLUGIN_NAME + '] bindSillyTavernEvents failed:', e);
     }
@@ -2481,7 +2471,6 @@
     loadAndMergeState();
     mountModalRoot();
     mountEntryButtons();
-    setupQrObserver();
     mountExtensionsSettingsPanel();
     bindSillyTavernEvents();
     registerSlashCommandSafe();
@@ -2494,12 +2483,11 @@
         if (state.showInQrAssistant && !document.getElementById(QRA_BTN_ID)) {
           registerQrAssistantApi();
         }
-        if (state.showInQr && !document.getElementById(QR_BTN_ID)) {
-          mountQrButton();
-          setupQrObserver();
-        }
         if (!document.getElementById(EXT_PANEL_ID)) {
           mountExtensionsSettingsPanel();
+        }
+        if (state.theme === 'auto') {
+          applyAppearanceVars();
         }
         registerSlashCommandSafe();
       } catch (e) {}
