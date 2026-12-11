@@ -3,16 +3,23 @@
 
   const PLUGIN_ID = 'tea-break-corner';
   const PLUGIN_NAME = '茶歇角';
-  const PLUGIN_VERSION = '1.0.1';
+  const PLUGIN_VERSION = '1.1.0';
   const STORAGE_KEY = 'tbc_state_v1';
   const IDB_NAME = 'tbc_novel_cache_v1';
   const IDB_STORE = 'novels';
   const ROOT_ID = 'tbc-root';
   const TOPBAR_BTN_ID = 'tbc-entry-topbar';
   const QR_BTN_ID = 'tbc-entry-qr';
+  const QR_SLOT_ID = 'tbc-qr-slot';
+  const QR_FALLBACK_ID = 'tbc-qr-fallback-bar';
   const EXT_PANEL_ID = 'tbc-ext-settings-panel';
 
   const CHANGELOG = [
+    {
+      version: '1.1.0',
+      date: '2026-12-11',
+      notes: '默认升级为可拖拽/调大小/可折叠的浮窗格式；顶部状态栏与 Quick Reply 栏支持同时显示并修复 QR 空栏/重绘导致无法添加的问题（同步注册 /tbc 斜杠命令）；新增毛玻璃材质效果与完整外观自定义（透明度、模糊度、圆角、自定义配色、字体、缩进）以及目录搜索与一键续读。',
+    },
     {
       version: '1.0.1',
       date: '2026-12-11',
@@ -25,19 +32,43 @@
     },
   ];
 
+  const THEME_PRESETS = {
+    dark: { bg: '#181a1f', text: '#e2e6ee', accent: '#c8a87b' },
+    sepia: { bg: '#f4ecd8', text: '#382e24', accent: '#9b6a3b' },
+    light: { bg: '#f7f8fa', text: '#22272f', accent: '#4c7c68' },
+  };
+
+  const FONT_STACKS = {
+    sans: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif',
+    serif: '"Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", "SimSun", Georgia, serif',
+    kai: '"Kaiti SC", "STKaiti", "KaiTi", "FangSong", serif',
+  };
+
   const DEFAULT_STATE = {
-    version: 1,
-    entryPosition: 'topbar', // 'topbar' | 'qr'
-    theme: 'dark',           // 'dark' | 'sepia' | 'light'
+    version: 2,
+    showInTopbar: true,
+    showInQr: true,
+    windowMode: 'float',      // 'float' | 'modal'
+    glassEnabled: true,
+    glassOpacity: 0.78,       // 0.45 - 0.98
+    glassBlur: 16,            // 0 - 32 (px)
+    borderRadius: 16,         // 0 - 28 (px)
+    theme: 'dark',            // 'dark' | 'sepia' | 'light' | 'custom'
+    customBg: '#181a1f',
+    customText: '#e2e6ee',
+    customAccent: '#c8a87b',
     fontSize: 16,
     lineHeight: 1.8,
+    fontFamily: 'sans',       // 'sans' | 'serif' | 'kai'
+    textIndent: true,
+    floatRect: null,          // { x, y, w, h }
     books: [],
     deletedBooks: {},
     lastOpenBookId: '',
     prefsUpdatedAt: 0,
   };
 
-  // 纯内联扁平 SVG 图标库（不使用任何 emoji）
+  // 纯内联扁平 SVG 图标库（零 emoji）
   const ICONS = {
     book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H11a2 2 0 0 1 2 2v15a1.5 1.5 0 0 0-1.5-1.5H4.5A2.5 2.5 0 0 0 2 21V5.5z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H13a2 2 0 0 0-2 2v15a1.5 1.5 0 0 1 1.5-1.5h7A2.5 2.5 0 0 1 22 21V5.5z"/></svg>',
     upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -49,18 +80,25 @@
     sync: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/></svg>',
     prev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>',
     next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>',
+    collapse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>',
+    expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
+    winFloat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="10" y="10" width="8" height="7" rx="1"/></svg>',
+    winModal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>',
+    grip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg>',
+    resize: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="14" y1="6" x2="6" y2="14"/><line x1="14" y1="10.5" x2="10.5" y2="14"/></svg>',
   };
 
-  // 运行态
   let initialized = false;
   let state = cloneDeep(DEFAULT_STATE);
   let runtime = {
     isOpen: false,
-    view: 'shelf', // 'shelf' | 'reader'
+    collapsed: false,
+    view: 'shelf',
     currentBookId: '',
-    chapters: [],  // [{ title, content, startChar, length }]
+    chapters: [],
     totalChars: 0,
     tocOpen: false,
+    tocKeyword: '',
     settingsOpen: false,
     aiGenerating: false,
     replyReady: false,
@@ -71,10 +109,13 @@
     qrRefreshTimer: null,
     pointerDownOnBackdrop: false,
     idbPromise: null,
+    dragState: null,
+    resizeState: null,
+    slashRegistered: false,
   };
 
   // =========================================================================
-  // 1. 基础工具函数
+  // 1. 基础工具与颜色计算
   // =========================================================================
 
   function cloneDeep(obj) {
@@ -100,6 +141,37 @@
 
   function genId() {
     return 'bk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  }
+
+  function normalizeHex(hex, fallback) {
+    const s = String(hex || '').trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toLowerCase();
+    if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+      return ('#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toLowerCase();
+    }
+    return fallback;
+  }
+
+  function hexToRgb(hex) {
+    const clean = normalizeHex(hex, '#181a1f').slice(1);
+    return {
+      r: parseInt(clean.slice(0, 2), 16),
+      g: parseInt(clean.slice(2, 4), 16),
+      b: parseInt(clean.slice(4, 6), 16),
+    };
+  }
+
+  function shiftRgb(rgb, delta) {
+    return {
+      r: clamp(rgb.r + delta, 0, 255),
+      g: clamp(rgb.g + delta, 0, 255),
+      b: clamp(rgb.b + delta, 0, 255),
+    };
+  }
+
+  function isLightRgb(rgb) {
+    const lum = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+    return lum > 0.58;
   }
 
   function formatTime(ts) {
@@ -186,7 +258,7 @@
   }
 
   // =========================================================================
-  // 2. IndexedDB 本地正文缓存（秒开 + 离线兜底）
+  // 2. IndexedDB 本地正文缓存
   // =========================================================================
 
   function openIDB() {
@@ -205,12 +277,8 @@
           }
         };
         req.onsuccess = () => resolve(req.result);
-        req.onerror = () => {
-          console.warn('[' + PLUGIN_NAME + '] IndexedDB open error:', req.error);
-          resolve(null);
-        };
+        req.onerror = () => resolve(null);
       } catch (e) {
-        console.warn('[' + PLUGIN_NAME + '] IndexedDB unavailable:', e);
         resolve(null);
       }
     });
@@ -263,14 +331,12 @@
   }
 
   // =========================================================================
-  // 3. 编码检测、Base64 与酒馆服务端文件同步
+  // 3. 编码检测与酒馆服务端文件同步
   // =========================================================================
 
   function decodeTxtBuffer(buffer) {
     const bytes = new Uint8Array(buffer);
     let text = '';
-
-    // 优先检查 BOM
     if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
       text = new TextDecoder('utf-8').decode(bytes.subarray(3));
     } else if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
@@ -278,7 +344,6 @@
     } else if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
       text = new TextDecoder('utf-16be').decode(bytes.subarray(2));
     } else {
-      // 严格 UTF-8 检测，失败则回退 GB18030 / GBK
       try {
         text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       } catch (e1) {
@@ -293,7 +358,6 @@
         }
       }
     }
-
     return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   }
 
@@ -325,11 +389,7 @@
         return { ok: false, status: res.status, path: '' };
       }
       let json = null;
-      try {
-        json = await res.json();
-      } catch (e) {
-        json = null;
-      }
+      try { json = await res.json(); } catch (e) { json = null; }
       const path = json?.path || json?.url || ('/user/files/' + encodeURIComponent(safeFileName));
       return { ok: true, status: res.status, path: path };
     } catch (e) {
@@ -341,15 +401,11 @@
   async function fetchTextFromServer(serverPath) {
     if (!serverPath) return null;
     try {
-      const res = await fetch(serverPath, {
-        method: 'GET',
-        credentials: 'same-origin',
-      });
+      const res = await fetch(serverPath, { method: 'GET', credentials: 'same-origin' });
       if (!res.ok) return null;
       const buf = await res.arrayBuffer();
       return decodeTxtBuffer(buf);
     } catch (e) {
-      console.warn('[' + PLUGIN_NAME + '] fetchTextFromServer error:', e);
       return null;
     }
   }
@@ -364,25 +420,55 @@
         credentials: 'same-origin',
         body: JSON.stringify({ path: serverPath }),
       });
-    } catch (e) {
-      console.warn('[' + PLUGIN_NAME + '] deleteFileFromServer ignored:', e);
-    }
+    } catch (e) {}
   }
 
   // =========================================================================
-  // 4. 双重持久化 + 跨设备时间戳合并（extension_settings + localStorage）
+  // 4. 双重持久化 + 兼容 v1.0.x 数据迁移 + 跨设备时间戳合并
   // =========================================================================
 
   function sanitizeState(raw) {
-    const s = Object.assign(cloneDeep(DEFAULT_STATE), raw && typeof raw === 'object' ? raw : {});
-    s.entryPosition = s.entryPosition === 'qr' ? 'qr' : 'topbar';
-    s.theme = ['dark', 'sepia', 'light'].includes(s.theme) ? s.theme : 'dark';
-    s.fontSize = clamp(Number(s.fontSize) || 16, 13, 26);
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const s = Object.assign(cloneDeep(DEFAULT_STATE), src);
+
+    // 兼容旧版 v1.0.x 的 entryPosition 字段：自动升级为双入口默认开启
+    if (typeof src.showInTopbar !== 'boolean') {
+      s.showInTopbar = true;
+    }
+    if (typeof src.showInQr !== 'boolean') {
+      s.showInQr = true;
+    }
+
+    s.windowMode = s.windowMode === 'modal' ? 'modal' : 'float';
+    s.glassEnabled = typeof s.glassEnabled === 'boolean' ? s.glassEnabled : true;
+    s.glassOpacity = clamp(Number(s.glassOpacity) || 0.78, 0.45, 0.98);
+    s.glassBlur = clamp(Number(s.glassBlur) >= 0 ? Number(s.glassBlur) : 16, 0, 32);
+    s.borderRadius = clamp(Number(s.borderRadius) >= 0 ? Number(s.borderRadius) : 16, 0, 28);
+    s.theme = ['dark', 'sepia', 'light', 'custom'].includes(s.theme) ? s.theme : 'dark';
+    s.customBg = normalizeHex(s.customBg, THEME_PRESETS.dark.bg);
+    s.customText = normalizeHex(s.customText, THEME_PRESETS.dark.text);
+    s.customAccent = normalizeHex(s.customAccent, THEME_PRESETS.dark.accent);
+    s.fontSize = clamp(Number(s.fontSize) || 16, 13, 28);
     s.lineHeight = clamp(Number(s.lineHeight) || 1.8, 1.4, 2.4);
+    s.fontFamily = ['sans', 'serif', 'kai'].includes(s.fontFamily) ? s.fontFamily : 'sans';
+    s.textIndent = typeof s.textIndent === 'boolean' ? s.textIndent : true;
+
+    if (s.floatRect && typeof s.floatRect === 'object') {
+      const fr = s.floatRect;
+      if (Number.isFinite(fr.x) && Number.isFinite(fr.y) && Number.isFinite(fr.w) && Number.isFinite(fr.h)) {
+        s.floatRect = { x: fr.x, y: fr.y, w: fr.w, h: fr.h };
+      } else {
+        s.floatRect = null;
+      }
+    } else {
+      s.floatRect = null;
+    }
+
     s.books = Array.isArray(s.books) ? s.books.filter((b) => b && b.id && b.title) : [];
     s.deletedBooks = s.deletedBooks && typeof s.deletedBooks === 'object' ? s.deletedBooks : {};
     s.lastOpenBookId = typeof s.lastOpenBookId === 'string' ? s.lastOpenBookId : '';
     s.prefsUpdatedAt = Number(s.prefsUpdatedAt) || 0;
+    s.version = 2;
     return s;
   }
 
@@ -394,13 +480,11 @@
     if (!remote) return local;
     if (!local) return remote;
 
-    // 合并删除标记（谁更新听谁的）
     const deletedBooks = Object.assign({}, remote.deletedBooks);
     for (const id of Object.keys(local.deletedBooks)) {
       deletedBooks[id] = Math.max(Number(deletedBooks[id]) || 0, Number(local.deletedBooks[id]) || 0);
     }
 
-    // 合并书单与每本书的阅读进度（按 updatedAt 取最新，且保留 serverPath）
     const bookMap = new Map();
     const ingest = (list) => {
       for (const b of list) {
@@ -417,8 +501,8 @@
             const merged = cloneDeep(b);
             if (!merged.serverPath && prev.serverPath) merged.serverPath = prev.serverPath;
             bookMap.set(b.id, merged);
-          } else {
-            if (!prev.serverPath && b.serverPath) prev.serverPath = b.serverPath;
+          } else if (!prev.serverPath && b.serverPath) {
+            prev.serverPath = b.serverPath;
           }
         }
       }
@@ -434,11 +518,24 @@
     const prefSrc = useLocalPrefs ? local : remote;
 
     return sanitizeState({
-      version: 1,
-      entryPosition: prefSrc.entryPosition,
+      version: 2,
+      showInTopbar: prefSrc.showInTopbar,
+      showInQr: prefSrc.showInQr,
+      windowMode: prefSrc.windowMode,
+      glassEnabled: prefSrc.glassEnabled,
+      glassOpacity: prefSrc.glassOpacity,
+      glassBlur: prefSrc.glassBlur,
+      borderRadius: prefSrc.borderRadius,
       theme: prefSrc.theme,
+      customBg: prefSrc.customBg,
+      customText: prefSrc.customText,
+      customAccent: prefSrc.customAccent,
       fontSize: prefSrc.fontSize,
       lineHeight: prefSrc.lineHeight,
+      fontFamily: prefSrc.fontFamily,
+      textIndent: prefSrc.textIndent,
+      // 浮窗坐标优先使用本设备，避免电脑坐标跑到手机屏幕外
+      floatRect: local.floatRect || remote.floatRect || null,
       prefsUpdatedAt: Math.max(remote.prefsUpdatedAt, local.prefsUpdatedAt),
       books: books,
       deletedBooks: deletedBooks,
@@ -451,9 +548,7 @@
     try {
       const str = window.localStorage?.getItem(STORAGE_KEY);
       if (str) localRaw = JSON.parse(str);
-    } catch (e) {
-      console.warn('[' + PLUGIN_NAME + '] localStorage read failed:', e);
-    }
+    } catch (e) {}
 
     let remoteRaw = null;
     try {
@@ -461,13 +556,10 @@
       if (extRoot && extRoot[PLUGIN_ID]) {
         remoteRaw = extRoot[PLUGIN_ID];
       }
-    } catch (e) {
-      console.warn('[' + PLUGIN_NAME + '] extension_settings read failed:', e);
-    }
+    } catch (e) {}
 
     state = mergeStates(remoteRaw, localRaw);
 
-    // 清理超过 90 天的旧删除标记，防止对象无限膨胀
     const cutoff = Date.now() - 90 * 24 * 3600 * 1000;
     for (const id of Object.keys(state.deletedBooks)) {
       if (Number(state.deletedBooks[id]) < cutoff) {
@@ -478,25 +570,17 @@
 
   function persistState(immediate) {
     const snapshot = cloneDeep(state);
-
-    // 1. 先写 localStorage 备份
     try {
       window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-    } catch (e) {
-      console.warn('[' + PLUGIN_NAME + '] localStorage save failed:', e);
-    }
+    } catch (e) {}
 
-    // 2. 再写酒馆 extension_settings（跨设备同步核心）
     try {
       const extRoot = getExtSettingsRoot();
       if (extRoot) {
         extRoot[PLUGIN_ID] = snapshot;
       }
-    } catch (e) {
-      console.warn('[' + PLUGIN_NAME + '] extension_settings assign failed:', e);
-    }
+    } catch (e) {}
 
-    // 3. 依次触发所有可用保存函数（不提前 break）
     const ctx = getCtx();
     const saveFns = [];
     if (immediate) {
@@ -507,16 +591,12 @@
     if (typeof window.saveSettingsDebounced === 'function') saveFns.push(() => window.saveSettingsDebounced());
 
     for (const fn of saveFns) {
-      try {
-        fn();
-      } catch (e) {
-        console.warn('[' + PLUGIN_NAME + '] saveSettings call failed:', e);
-      }
+      try { fn(); } catch (e) {}
     }
   }
 
   // =========================================================================
-  // 5. 智能分章与长文档切片（避免单章过大卡顿）
+  // 5. 智能分章与长文档切片
   // =========================================================================
 
   const CHAPTER_HEADING_RE = /^(?:第\s*[零〇一二三四五六七八九十百千万两0-9]+\s*[章节回卷集幕部篇](?:[\s　:：\-—·.,，、].*)?|(?:楔子|序章|序言|序幕|引子|前言|尾声|终章|后记|番外|外传)(?:[\s　:：\-—·.,，、].*)?|(?:Chapter|CHAPTER|Prologue|Epilogue)\s*[0-9IVXivx]+(?:[\s:：\-—.].*)?)$/;
@@ -571,10 +651,7 @@
       if (isHeading) {
         const body = currentLines.join('\n').trim();
         if (currentTitle || body.length >= 20) {
-          rawChapters.push({
-            title: currentTitle || '序言',
-            content: body,
-          });
+          rawChapters.push({ title: currentTitle || '序言', content: body });
         }
         currentTitle = trimmed;
         currentLines = [];
@@ -585,13 +662,9 @@
 
     const lastBody = currentLines.join('\n').trim();
     if (currentTitle || lastBody.length > 0) {
-      rawChapters.push({
-        title: currentTitle || '',
-        content: lastBody,
-      });
+      rawChapters.push({ title: currentTitle || '', content: lastBody });
     }
 
-    // 对未分章或单章超过 15000 字的内容按 ~6000 字平滑切片
     const finalChapters = [];
     const CHUNK_TARGET = 6000;
     const SPLIT_THRESHOLD = 15000;
@@ -605,15 +678,11 @@
           const parts = sliceLongBlock(ch.title || '正文', ch.content, CHUNK_TARGET);
           for (const p of parts) finalChapters.push(p);
         } else {
-          finalChapters.push({
-            title: ch.title || '正文',
-            content: ch.content,
-          });
+          finalChapters.push({ title: ch.title || '正文', content: ch.content });
         }
       }
     }
 
-    // 计算每章偏移量用于总体百分比
     let cursor = 0;
     for (let i = 0; i < finalChapters.length; i++) {
       const len = Math.max(1, finalChapters[i].content.length);
@@ -626,17 +695,123 @@
   }
 
   // =========================================================================
-  // 6. DOM 挂载：弹窗根容器 + 入口按钮（顶部栏 / 快捷回复栏）+ 扩展设置卡
+  // 6. 外观自定义应用 + 浮窗位置/尺寸限位
+  // =========================================================================
+
+  function getActivePalette() {
+    if (state.theme === 'custom') {
+      return {
+        bg: normalizeHex(state.customBg, THEME_PRESETS.dark.bg),
+        text: normalizeHex(state.customText, THEME_PRESETS.dark.text),
+        accent: normalizeHex(state.customAccent, THEME_PRESETS.dark.accent),
+      };
+    }
+    return THEME_PRESETS[state.theme] || THEME_PRESETS.dark;
+  }
+
+  function applyAppearanceVars() {
+    const root = document.getElementById(ROOT_ID);
+    if (!root) return;
+
+    const pal = getActivePalette();
+    const bgRgb = hexToRgb(pal.bg);
+    const textRgb = hexToRgb(pal.text);
+    const accentRgb = hexToRgb(pal.accent);
+    const lightBg = isLightRgb(bgRgb);
+
+    const surfRgb = shiftRgb(bgRgb, lightBg ? -10 : 10);
+    const surf2Rgb = shiftRgb(bgRgb, lightBg ? -22 : 22);
+
+    const opacity = state.glassEnabled ? clamp(state.glassOpacity, 0.45, 0.98) : 1;
+    const surfaceOpacity = state.glassEnabled ? clamp(opacity + 0.08, 0.55, 0.98) : 1;
+    const blurPx = state.glassEnabled ? clamp(state.glassBlur, 0, 32) : 0;
+
+    root.setAttribute('data-glass', state.glassEnabled ? 'on' : 'off');
+    root.classList.toggle('tbc-mode-float', state.windowMode === 'float');
+    root.classList.toggle('tbc-mode-modal', state.windowMode === 'modal');
+    root.classList.toggle('tbc-collapsed', state.windowMode === 'float' && runtime.collapsed);
+
+    root.style.setProperty('--tbc-bg-rgb', bgRgb.r + ', ' + bgRgb.g + ', ' + bgRgb.b);
+    root.style.setProperty('--tbc-surface-rgb', surfRgb.r + ', ' + surfRgb.g + ', ' + surfRgb.b);
+    root.style.setProperty('--tbc-surface2-rgb', surf2Rgb.r + ', ' + surf2Rgb.g + ', ' + surf2Rgb.b);
+    root.style.setProperty('--tbc-opacity', String(opacity));
+    root.style.setProperty('--tbc-surface-opacity', String(surfaceOpacity));
+    root.style.setProperty('--tbc-blur', blurPx + 'px');
+    root.style.setProperty('--tbc-radius', state.borderRadius + 'px');
+
+    root.style.setProperty('--tbc-text', pal.text);
+    root.style.setProperty('--tbc-text-muted', 'rgba(' + textRgb.r + ', ' + textRgb.g + ', ' + textRgb.b + ', 0.62)');
+    root.style.setProperty('--tbc-accent', pal.accent);
+    root.style.setProperty('--tbc-accent-bg', 'rgba(' + accentRgb.r + ', ' + accentRgb.g + ', ' + accentRgb.b + ', 0.16)');
+    root.style.setProperty('--tbc-border', lightBg ? 'rgba(30, 36, 48, 0.14)' : 'rgba(255, 255, 255, 0.14)');
+    root.style.setProperty('--tbc-glass-highlight', lightBg ? 'rgba(255, 255, 255, 0.55)' : 'rgba(255, 255, 255, 0.12)');
+    root.style.setProperty('--tbc-shadow', lightBg ? '0 18px 48px rgba(15, 23, 42, 0.22)' : '0 18px 54px rgba(0, 0, 0, 0.52)');
+
+    root.style.setProperty('--tbc-font-size', state.fontSize + 'px');
+    root.style.setProperty('--tbc-line-height', String(state.lineHeight));
+    root.style.setProperty('--tbc-font-family', FONT_STACKS[state.fontFamily] || FONT_STACKS.sans);
+    root.style.setProperty('--tbc-text-indent', state.textIndent ? '2em' : '0');
+
+    applyWindowGeometry();
+  }
+
+  function getDefaultFloatRect() {
+    const vw = window.innerWidth || 1024;
+    const vh = window.innerHeight || 768;
+    const isMobile = vw <= 640;
+    const w = isMobile ? Math.round(vw * 0.92) : clamp(Math.round(vw * 0.36), 380, 520);
+    const h = isMobile ? Math.round(vh * 0.64) : clamp(Math.round(vh * 0.72), 460, 680);
+    const x = isMobile ? Math.round((vw - w) / 2) : Math.max(16, vw - w - 24);
+    const y = isMobile ? 54 : clamp(Math.round((vh - h) / 2), 52, Math.max(52, vh - h - 20));
+    return { x, y, w, h };
+  }
+
+  function clampFloatRect(rect) {
+    const vw = window.innerWidth || 1024;
+    const vh = window.innerHeight || 768;
+    const minW = Math.min(300, Math.max(240, vw - 16));
+    const minH = Math.min(320, Math.max(240, vh - 80));
+    const maxW = Math.max(minW, vw - 12);
+    const maxH = Math.max(minH, vh - 20);
+
+    const w = clamp(Math.round(rect.w), minW, maxW);
+    const h = clamp(Math.round(rect.h), minH, maxH);
+    const x = clamp(Math.round(rect.x), 6, Math.max(6, vw - w - 6));
+    const y = clamp(Math.round(rect.y), 6, Math.max(6, vh - (runtime.collapsed ? 56 : h) - 6));
+    return { x, y, w, h };
+  }
+
+  function applyWindowGeometry() {
+    const modal = document.getElementById('tbc-modal');
+    if (!modal) return;
+
+    if (state.windowMode === 'float') {
+      const base = state.floatRect || getDefaultFloatRect();
+      const rect = clampFloatRect(base);
+      state.floatRect = rect;
+      modal.style.left = rect.x + 'px';
+      modal.style.top = rect.y + 'px';
+      modal.style.width = rect.w + 'px';
+      modal.style.height = runtime.collapsed ? 'auto' : (rect.h + 'px');
+    } else {
+      modal.style.left = '';
+      modal.style.top = '';
+      modal.style.width = '';
+      modal.style.height = '';
+    }
+  }
+
+  // =========================================================================
+  // 7. DOM 挂载：弹窗根容器 + 顶部栏与 Quick Reply 双入口 + 斜杠命令
   // =========================================================================
 
   function mountModalRoot() {
     if (document.getElementById(ROOT_ID)) return;
     const root = document.createElement('div');
     root.id = ROOT_ID;
-    root.setAttribute('data-theme', state.theme);
     root.innerHTML = [
       '<div class="tbc-backdrop" data-tbc-action="backdrop"></div>',
-      '<div class="tbc-modal" role="dialog" aria-modal="true" aria-label="茶歇角小说书架">',
+      '<div class="tbc-modal" id="tbc-modal" role="dialog" aria-label="茶歇角小说书架">',
       '  <div class="tbc-header" id="tbc-header"></div>',
       '  <div class="tbc-reply-banner" id="tbc-reply-banner">',
       '    <div class="tbc-reply-info" data-tbc-action="close-modal">',
@@ -644,7 +819,7 @@
       '      <span>AI 回复已完成</span>',
       '    </div>',
       '    <div class="tbc-reply-actions">',
-      '      <button type="button" class="tbc-reply-go" data-tbc-action="close-modal">返回聊天</button>',
+      '      <button type="button" class="tbc-reply-go" data-tbc-action="close-modal">收起看回复</button>',
       '      <button type="button" class="tbc-reply-dismiss" data-tbc-action="dismiss-reply" title="忽略提示">' + ICONS.close + '</button>',
       '    </div>',
       '  </div>',
@@ -660,90 +835,127 @@
       '        <span>章节目录</span>',
       '        <button type="button" class="tbc-icon-btn" data-tbc-action="close-overlays" title="关闭目录">' + ICONS.close + '</button>',
       '      </div>',
+      '      <div class="tbc-toc-search-wrap">',
+      '        <input type="text" id="tbc-toc-search" class="tbc-toc-search" placeholder="搜索章节名称..." />',
+      '      </div>',
       '      <div class="tbc-toc-list" id="tbc-toc-list"></div>',
       '    </aside>',
       '    <div class="tbc-settings-panel" id="tbc-settings-panel"></div>',
       '  </div>',
+      '  <div class="tbc-resize-handle" id="tbc-resize-handle" title="拖拽调整浮窗大小">' + ICONS.resize + '</div>',
       '  <div class="tbc-toast" id="tbc-toast"></div>',
       '  <input type="file" id="tbc-file-input" class="tbc-file-input" accept=".txt,text/plain" multiple />',
       '</div>',
     ].join('\n');
 
     document.body.appendChild(root);
-    applyReadingStyleVars();
+    applyAppearanceVars();
     bindModalEvents(root);
+    bindFloatDragAndResize();
   }
 
-  function applyReadingStyleVars() {
-    const root = document.getElementById(ROOT_ID);
-    if (!root) return;
-    root.setAttribute('data-theme', state.theme);
-    root.style.setProperty('--tbc-font-size', state.fontSize + 'px');
-    root.style.setProperty('--tbc-line-height', String(state.lineHeight));
+  function removeTopbarButton() {
+    const el = document.getElementById(TOPBAR_BTN_ID);
+    if (el && el.parentNode) el.parentNode.removeChild(el);
   }
 
-  function removeEntryButtons() {
-    const topBtn = document.getElementById(TOPBAR_BTN_ID);
-    if (topBtn && topBtn.parentNode) topBtn.parentNode.removeChild(topBtn);
-    const qrBtn = document.getElementById(QR_BTN_ID);
-    if (qrBtn && qrBtn.parentNode) qrBtn.parentNode.removeChild(qrBtn);
-  }
-
-  function findVisibleQrContainer() {
+  function removeQrButton() {
+    const btn = document.getElementById(QR_BTN_ID);
+    if (btn && btn.parentNode) btn.parentNode.removeChild(btn);
+    const slot = document.getElementById(QR_SLOT_ID);
+    if (slot && slot.parentNode) slot.parentNode.removeChild(slot);
+    const fb = document.getElementById(QR_FALLBACK_ID);
+    if (fb && fb.parentNode) fb.parentNode.removeChild(fb);
     const qrBar = document.getElementById('qr--bar');
-    if (!qrBar) return null;
-    const style = window.getComputedStyle(qrBar);
-    if (style.display === 'none' || style.visibility === 'hidden') return null;
-    // 优先挂进 .qr--buttons，没有则直接挂 #qr--bar
-    const inner = qrBar.querySelector('.qr--buttons');
-    return inner || qrBar;
+    if (qrBar) qrBar.classList.remove('tbc-qr-bar-force');
   }
 
-  function mountEntryButton() {
-    removeEntryButtons();
+  function mountTopbarButton() {
+    removeTopbarButton();
+    if (!state.showInTopbar) return false;
 
-    let placedInQr = false;
-    if (state.entryPosition === 'qr') {
-      const qrContainer = findVisibleQrContainer();
-      if (qrContainer) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.id = QR_BTN_ID;
-        btn.className = 'qr--button menu_button interactable tbc-qr-btn';
-        btn.title = '打开茶歇角小说书架';
-        btn.innerHTML = ICONS.book + '<span>茶歇角</span>';
-        btn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openModal();
-        });
-        qrContainer.appendChild(btn);
-        placedInQr = true;
+    const topHolder =
+      document.getElementById('top-settings-holder') ||
+      document.getElementById('top-bar') ||
+      document.getElementById('leftSendForm') ||
+      document.getElementById('rightSendForm');
+    if (!topHolder) return false;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = TOPBAR_BTN_ID;
+    btn.className = 'tbc-topbar-btn interactable';
+    btn.title = '茶歇角 · 浮窗小说书架';
+    btn.setAttribute('aria-label', '打开或收起茶歇角小说书架');
+    btn.innerHTML = ICONS.book;
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleModal();
+    });
+    topHolder.appendChild(btn);
+    return true;
+  }
+
+  function createQrButtonElement() {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = QR_BTN_ID;
+    btn.className = 'qr--button menu_button interactable tbc-qr-btn';
+    btn.title = '打开或收起茶歇角小说书架';
+    btn.innerHTML = ICONS.book + '<span>茶歇角</span>';
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleModal();
+    });
+    return btn;
+  }
+
+  function mountQrButton() {
+    removeQrButton();
+    if (!state.showInQr) return { mounted: false, mode: 'off' };
+
+    // 1. 优先挂载到酒馆原生 Quick Reply 栏 (#qr--bar)，即使它目前为空而隐藏也能激活显示
+    const qrBar = document.getElementById('qr--bar');
+    if (qrBar) {
+      qrBar.classList.add('tbc-qr-bar-force');
+      const innerButtons = qrBar.querySelector('.qr--buttons');
+      const btn = createQrButtonElement();
+      if (innerButtons) {
+        innerButtons.appendChild(btn);
+      } else {
+        const slot = document.createElement('div');
+        slot.id = QR_SLOT_ID;
+        slot.className = 'qr--buttons tbc-qr-slot';
+        slot.appendChild(btn);
+        qrBar.appendChild(slot);
       }
+      return { mounted: true, mode: 'native-qr' };
     }
 
-    if (!placedInQr) {
-      const topHolder =
-        document.getElementById('top-settings-holder') ||
-        document.getElementById('top-bar') ||
-        document.getElementById('leftSendForm') ||
-        document.getElementById('rightSendForm');
-      if (topHolder) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.id = TOPBAR_BTN_ID;
-        btn.className = 'tbc-topbar-btn interactable';
-        btn.title = '茶歇角 · 小说书架';
-        btn.setAttribute('aria-label', '打开茶歇角小说书架');
-        btn.innerHTML = ICONS.book;
-        btn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          openModal();
-        });
-        topHolder.appendChild(btn);
+    // 2. 如果当前酒馆页面完全未生成 #qr--bar（例如未开启内置 Quick Reply 扩展），在输入区顶部建一条同款兼容快捷栏
+    const sendForm = document.getElementById('send_form') || document.getElementById('form_sheld');
+    if (sendForm) {
+      const fb = document.createElement('div');
+      fb.id = QR_FALLBACK_ID;
+      fb.className = 'tbc-qr-fallback-bar';
+      fb.appendChild(createQrButtonElement());
+      const anchor = document.getElementById('nonQRFormItems');
+      if (anchor && anchor.parentNode === sendForm) {
+        sendForm.insertBefore(fb, anchor);
+      } else {
+        sendForm.insertBefore(fb, sendForm.firstChild);
       }
+      return { mounted: true, mode: 'fallback-bar' };
     }
+
+    return { mounted: false, mode: 'missing' };
+  }
+
+  function mountEntryButtons() {
+    mountTopbarButton();
+    return mountQrButton();
   }
 
   function setupQrObserver() {
@@ -751,20 +963,60 @@
       try { runtime.qrObserver.disconnect(); } catch (e) {}
       runtime.qrObserver = null;
     }
-    const target = document.getElementById('qr--bar') || document.getElementById('send_form');
+    const target = document.getElementById('send_form') || document.getElementById('form_sheld');
     if (!target || typeof MutationObserver === 'undefined') return;
 
     runtime.qrObserver = new MutationObserver(() => {
-      if (state.entryPosition !== 'qr') return;
-      if (document.getElementById(QR_BTN_ID)) return;
+      if (!state.showInQr) return;
+      const qrBar = document.getElementById('qr--bar');
+      const btn = document.getElementById(QR_BTN_ID);
+      const needsRemount =
+        !btn ||
+        (qrBar && !qrBar.contains(btn)) ||
+        (qrBar && !qrBar.classList.contains('tbc-qr-bar-force'));
+      if (!needsRemount) return;
+
       if (runtime.qrRefreshTimer) clearTimeout(runtime.qrRefreshTimer);
       runtime.qrRefreshTimer = setTimeout(() => {
-        if (state.entryPosition === 'qr' && !document.getElementById(QR_BTN_ID)) {
-          mountEntryButton();
+        if (!state.showInQr) return;
+        const curQr = document.getElementById('qr--bar');
+        const curBtn = document.getElementById(QR_BTN_ID);
+        if (!curBtn || (curQr && !curQr.contains(curBtn)) || (curQr && !curQr.classList.contains('tbc-qr-bar-force'))) {
+          mountQrButton();
         }
-      }, 250);
+      }, 220);
     });
-    runtime.qrObserver.observe(target, { childList: true, subtree: false, attributes: true, attributeFilter: ['style', 'class'] });
+
+    runtime.qrObserver.observe(target, { childList: true, subtree: true });
+  }
+
+  // 注册 /tbc 斜杠命令，方便用户也可在 Quick Reply 编辑器里自定义绑定
+  function registerSlashCommandSafe() {
+    if (runtime.slashRegistered) return;
+    try {
+      const ctx = getCtx();
+      if (ctx?.SlashCommandParser && ctx?.SlashCommand && typeof ctx.SlashCommandParser.addCommandObject === 'function') {
+        ctx.SlashCommandParser.addCommandObject(ctx.SlashCommand.fromProps({
+          name: 'tbc',
+          callback: () => {
+            toggleModal();
+            return '';
+          },
+          aliases: ['tea', 'chaxie'],
+          helpString: '打开或收起「茶歇角」浮窗小说书架',
+          returns: '',
+        }));
+        runtime.slashRegistered = true;
+      } else if (typeof ctx?.registerSlashCommand === 'function') {
+        ctx.registerSlashCommand('tbc', () => {
+          toggleModal();
+          return '';
+        }, ['tea'], '打开或收起「茶歇角」浮窗小说书架', true, true);
+        runtime.slashRegistered = true;
+      }
+    } catch (e) {
+      console.warn('[' + PLUGIN_NAME + '] slash command registration skipped:', e);
+    }
   }
 
   function mountExtensionsSettingsPanel() {
@@ -783,52 +1035,174 @@
       '  <span class="tbc-ext-ver">v' + PLUGIN_VERSION + '</span>',
       '</div>',
       '<div class="tbc-ext-row">',
-      '  <span class="tbc-ext-label">入口收纳位置</span>',
-      '  <select id="tbc-ext-entry-select" class="text_pole" style="width:auto;min-width:130px;margin:0;">',
-      '    <option value="topbar">酒馆顶部栏</option>',
-      '    <option value="qr">快捷回复栏</option>',
+      '  <label class="tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-topbar" /><span>显示在顶部状态栏</span></label>',
+      '  <label class="tbc-ext-check"><input type="checkbox" id="tbc-ext-chk-qr" /><span>显示在 Quick Reply 栏</span></label>',
+      '</div>',
+      '<div class="tbc-ext-row">',
+      '  <span class="tbc-ext-label">窗口形态</span>',
+      '  <select id="tbc-ext-mode-select" class="text_pole" style="width:auto;min-width:120px;margin:0;">',
+      '    <option value="float">浮窗模式（推荐）</option>',
+      '    <option value="modal">居中大窗</option>',
       '  </select>',
       '</div>',
       '<div class="tbc-ext-actions">',
       '  <button type="button" id="tbc-ext-open-btn" class="menu_button">打开小说书架</button>',
+      '  <button type="button" id="tbc-ext-reset-pos-btn" class="menu_button">重置浮窗位置</button>',
       '  <button type="button" id="tbc-ext-reset-btn" class="menu_button">恢复默认外观</button>',
       '</div>',
+      '<div class="tbc-ext-tip">也支持在 Quick Reply 编辑器中新建一条指令为 <code>/tbc</code> 的快捷按钮直接呼出。</div>',
     ].join('\n');
 
     container.appendChild(panel);
+    syncExtSettingsUI();
 
-    const sel = document.getElementById('tbc-ext-entry-select');
-    if (sel) {
-      sel.value = state.entryPosition;
-      sel.addEventListener('change', () => {
-        updateEntryPosition(sel.value === 'qr' ? 'qr' : 'topbar');
-      });
-    }
-
-    const openBtn = document.getElementById('tbc-ext-open-btn');
-    if (openBtn) {
-      openBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        openModal();
-      });
-    }
-
-    const resetBtn = document.getElementById('tbc-ext-reset-btn');
-    if (resetBtn) {
-      resetBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        resetAppearanceDefaults();
-      });
-    }
+    document.getElementById('tbc-ext-chk-topbar')?.addEventListener('change', (e) => {
+      setEntryVisibility('topbar', Boolean(e.target.checked));
+    });
+    document.getElementById('tbc-ext-chk-qr')?.addEventListener('change', (e) => {
+      setEntryVisibility('qr', Boolean(e.target.checked));
+    });
+    document.getElementById('tbc-ext-mode-select')?.addEventListener('change', (e) => {
+      setWindowMode(e.target.value === 'modal' ? 'modal' : 'float');
+    });
+    document.getElementById('tbc-ext-open-btn')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      openModal();
+    });
+    document.getElementById('tbc-ext-reset-pos-btn')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      resetFloatGeometry();
+    });
+    document.getElementById('tbc-ext-reset-btn')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      resetAppearanceDefaults();
+    });
   }
 
   function syncExtSettingsUI() {
-    const sel = document.getElementById('tbc-ext-entry-select');
-    if (sel) sel.value = state.entryPosition;
+    const chkTop = document.getElementById('tbc-ext-chk-topbar');
+    const chkQr = document.getElementById('tbc-ext-chk-qr');
+    const modeSel = document.getElementById('tbc-ext-mode-select');
+    if (chkTop) chkTop.checked = Boolean(state.showInTopbar);
+    if (chkQr) chkQr.checked = Boolean(state.showInQr);
+    if (modeSel) modeSel.value = state.windowMode;
   }
 
   // =========================================================================
-  // 7. 弹窗渲染逻辑（书架 / 阅读 / 目录 / 设置）
+  // 8. 浮窗拖拽移动 & 右下角调整大小
+  // =========================================================================
+
+  function bindFloatDragAndResize() {
+    const modal = document.getElementById('tbc-modal');
+    const header = document.getElementById('tbc-header');
+    const resizeHandle = document.getElementById('tbc-resize-handle');
+    if (!modal || !header || !resizeHandle) return;
+
+    header.addEventListener('pointerdown', (e) => {
+      if (state.windowMode !== 'float') return;
+      if (e.button !== undefined && e.button !== 0) return;
+      // 点在按钮上时不触发拖动
+      if (e.target && typeof e.target.closest === 'function' && e.target.closest('button, input, select, [data-tbc-action]')) {
+        return;
+      }
+      const rect = modal.getBoundingClientRect();
+      runtime.dragState = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: rect.left,
+        origY: rect.top,
+        moved: false,
+      };
+      header.classList.add('tbc-dragging');
+      try { header.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+
+    header.addEventListener('pointermove', (e) => {
+      if (!runtime.dragState || runtime.dragState.pointerId !== e.pointerId) return;
+      const dx = e.clientX - runtime.dragState.startX;
+      const dy = e.clientY - runtime.dragState.startY;
+      if (!runtime.dragState.moved && Math.hypot(dx, dy) <= 4) return;
+      runtime.dragState.moved = true;
+
+      const base = state.floatRect || getDefaultFloatRect();
+      const next = clampFloatRect({
+        x: runtime.dragState.origX + dx,
+        y: runtime.dragState.origY + dy,
+        w: base.w,
+        h: base.h,
+      });
+      state.floatRect = next;
+      modal.style.left = next.x + 'px';
+      modal.style.top = next.y + 'px';
+    });
+
+    const endDrag = (e) => {
+      if (!runtime.dragState) return;
+      if (e && e.pointerId !== undefined && runtime.dragState.pointerId !== e.pointerId) return;
+      const moved = runtime.dragState.moved;
+      runtime.dragState = null;
+      header.classList.remove('tbc-dragging');
+      try { if (e && e.pointerId !== undefined) header.releasePointerCapture(e.pointerId); } catch (err) {}
+      if (moved) {
+        persistState(false);
+      }
+    };
+    header.addEventListener('pointerup', endDrag);
+    header.addEventListener('pointercancel', endDrag);
+
+    // 右下角拖拽调大小
+    resizeHandle.addEventListener('pointerdown', (e) => {
+      if (state.windowMode !== 'float' || runtime.collapsed) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = modal.getBoundingClientRect();
+      runtime.resizeState = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: rect.left,
+        origY: rect.top,
+        origW: rect.width,
+        origH: rect.height,
+      };
+      try { resizeHandle.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+
+    resizeHandle.addEventListener('pointermove', (e) => {
+      if (!runtime.resizeState || runtime.resizeState.pointerId !== e.pointerId) return;
+      const dx = e.clientX - runtime.resizeState.startX;
+      const dy = e.clientY - runtime.resizeState.startY;
+      const next = clampFloatRect({
+        x: runtime.resizeState.origX,
+        y: runtime.resizeState.origY,
+        w: runtime.resizeState.origW + dx,
+        h: runtime.resizeState.origH + dy,
+      });
+      state.floatRect = next;
+      modal.style.width = next.w + 'px';
+      modal.style.height = next.h + 'px';
+    });
+
+    const endResize = (e) => {
+      if (!runtime.resizeState) return;
+      if (e && e.pointerId !== undefined && runtime.resizeState.pointerId !== e.pointerId) return;
+      runtime.resizeState = null;
+      try { if (e && e.pointerId !== undefined) resizeHandle.releasePointerCapture(e.pointerId); } catch (err) {}
+      persistState(false);
+    };
+    resizeHandle.addEventListener('pointerup', endResize);
+    resizeHandle.addEventListener('pointercancel', endResize);
+
+    window.addEventListener('resize', () => {
+      if (runtime.isOpen && state.windowMode === 'float') {
+        applyWindowGeometry();
+      }
+    });
+  }
+
+  // =========================================================================
+  // 9. 弹窗渲染逻辑（书架 / 阅读 / 目录 / 外观自定义设置）
   // =========================================================================
 
   function showToast(msg, durationMs) {
@@ -856,15 +1230,25 @@
     const header = document.getElementById('tbc-header');
     if (!header) return;
 
+    const isFloat = state.windowMode === 'float';
+    const gripHtml = isFloat ? '<span class="tbc-drag-grip" title="按住此处拖动浮窗">' + ICONS.grip + '</span>' : '';
+    const collapseBtnHtml = isFloat
+      ? '<button type="button" class="tbc-icon-btn" data-tbc-action="toggle-collapse" title="' + (runtime.collapsed ? '展开浮窗' : '折叠成标题条') + '">' + (runtime.collapsed ? ICONS.expand : ICONS.collapse) + '</button>'
+      : '';
+    const modeBtnHtml = '<button type="button" class="tbc-icon-btn" data-tbc-action="toggle-window-mode" title="' + (isFloat ? '切换为居中大窗' : '切换为浮窗模式') + '">' + (isFloat ? ICONS.winModal : ICONS.winFloat) + '</button>';
+
     if (runtime.view === 'shelf') {
       header.innerHTML = [
         '<div class="tbc-header-left">',
+        '  ' + gripHtml,
         '  <span class="tbc-brand">' + ICONS.book + '<span>' + PLUGIN_NAME + '</span></span>',
         '</div>',
         '<div class="tbc-header-right">',
-        '  <button type="button" class="tbc-primary-btn" data-tbc-action="trigger-upload">' + ICONS.upload + '<span>上传小说</span></button>',
-        '  <button type="button" class="tbc-icon-btn' + (runtime.settingsOpen ? ' tbc-active' : '') + '" data-tbc-action="toggle-settings" title="设置">' + ICONS.settings + '</button>',
-        '  <button type="button" class="tbc-icon-btn" data-tbc-action="close-modal" title="关闭返回聊天">' + ICONS.close + '</button>',
+        '  <button type="button" class="tbc-primary-btn" data-tbc-action="trigger-upload">' + ICONS.upload + '<span>上传</span></button>',
+        '  ' + collapseBtnHtml,
+        '  ' + modeBtnHtml,
+        '  <button type="button" class="tbc-icon-btn' + (runtime.settingsOpen ? ' tbc-active' : '') + '" data-tbc-action="toggle-settings" title="外观与入口设置">' + ICONS.settings + '</button>',
+        '  <button type="button" class="tbc-icon-btn" data-tbc-action="close-modal" title="收起">' + ICONS.close + '</button>',
         '</div>',
       ].join('');
     } else {
@@ -872,13 +1256,15 @@
       const title = book ? book.title : '阅读中';
       header.innerHTML = [
         '<div class="tbc-header-left">',
-        '  <button type="button" class="tbc-icon-btn" data-tbc-action="back-shelf" title="返回书架">' + ICONS.back + '<span>书架</span></button>',
+        '  ' + gripHtml,
+        '  <button type="button" class="tbc-icon-btn" data-tbc-action="back-shelf" title="返回书架">' + ICONS.back + '</button>',
         '  <span class="tbc-header-title" title="' + escapeHtml(title) + '">' + escapeHtml(title) + '</span>',
         '</div>',
         '<div class="tbc-header-right">',
         '  <button type="button" class="tbc-icon-btn' + (runtime.tocOpen ? ' tbc-active' : '') + '" data-tbc-action="toggle-toc" title="章节目录">' + ICONS.toc + '</button>',
-        '  <button type="button" class="tbc-icon-btn' + (runtime.settingsOpen ? ' tbc-active' : '') + '" data-tbc-action="toggle-settings" title="阅读设置">' + ICONS.settings + '</button>',
-        '  <button type="button" class="tbc-icon-btn" data-tbc-action="close-modal" title="关闭返回聊天">' + ICONS.close + '</button>',
+        '  ' + collapseBtnHtml,
+        '  <button type="button" class="tbc-icon-btn' + (runtime.settingsOpen ? ' tbc-active' : '') + '" data-tbc-action="toggle-settings" title="外观与阅读设置">' + ICONS.settings + '</button>',
+        '  <button type="button" class="tbc-icon-btn" data-tbc-action="close-modal" title="收起">' + ICONS.close + '</button>',
         '</div>',
       ].join('');
     }
@@ -902,16 +1288,28 @@
         '<div class="tbc-empty">',
         '  ' + ICONS.book,
         '  <div class="tbc-empty-title">书架还是空的</div>',
-        '  <div class="tbc-empty-desc">上传本地 .txt 小说后，在等待 AI 回复的空档里随时点开阅读；手机和电脑访问同一酒馆网址时可自动同步书单与进度。</div>',
+        '  <div class="tbc-empty-desc">上传本地 .txt 小说后，在等待 AI 回复的空档里随时点开浮窗阅读；手机和电脑访问同一酒馆网址可自动同步。</div>',
         '  <button type="button" class="tbc-primary-btn" data-tbc-action="trigger-upload">' + ICONS.upload + '<span>选择 .txt 小说</span></button>',
         '</div>',
         '<div class="tbc-shelf-footer">',
-        '  <span>' + PLUGIN_NAME + ' · 纯净本地阅读</span>',
+        '  <span>' + PLUGIN_NAME + ' · 浮窗毛玻璃纯净阅读</span>',
         '  <span>v' + PLUGIN_VERSION + '</span>',
         '</div>',
       ].join('');
       return;
     }
+
+    const lastBook = books.find((b) => b.id === state.lastOpenBookId) || books[0];
+    const continueHtml = lastBook ? [
+      '<div class="tbc-continue-card" data-tbc-action="open-book" data-book-id="' + escapeHtml(lastBook.id) + '">',
+      '  <div class="tbc-continue-left">',
+      '    <div class="tbc-continue-tag">一键续读 · 已读 ' + clamp(Math.round(Number(lastBook.percent) || 0), 0, 100) + '%</div>',
+      '    <div class="tbc-continue-title">' + escapeHtml(lastBook.title) + '</div>',
+      lastBook.chapterTitle ? ('    <div class="tbc-continue-sub">' + escapeHtml(lastBook.chapterTitle) + '</div>') : '',
+      '  </div>',
+      '  <span class="tbc-primary-btn">继续看</span>',
+      '</div>',
+    ].join('') : '';
 
     const cards = books.map((b) => {
       const pct = clamp(Math.round(Number(b.percent) || 0), 0, 100);
@@ -947,12 +1345,13 @@
     }).join('');
 
     shelfEl.innerHTML = [
+      continueHtml,
       '<div class="tbc-shelf-toolbar">',
-      '  <span class="tbc-shelf-hint">共 ' + books.length + ' 本小说 · 点击书名即可接着上次进度阅读</span>',
+      '  <span class="tbc-shelf-hint">共 ' + books.length + ' 本小说 · 拖动顶栏可移位，拖右下角可调大小</span>',
       '</div>',
       '<div class="tbc-book-list">' + cards + '</div>',
       '<div class="tbc-shelf-footer">',
-      '  <span>' + PLUGIN_NAME + ' · 纯净本地阅读</span>',
+      '  <span>' + PLUGIN_NAME + ' · 浮窗毛玻璃纯净阅读</span>',
       '  <span>v' + PLUGIN_VERSION + '</span>',
       '</div>',
     ].join('');
@@ -962,7 +1361,63 @@
     const panel = document.getElementById('tbc-settings-panel');
     if (!panel) return;
 
+    const pal = getActivePalette();
+    const opacityPct = Math.round(state.glassOpacity * 100);
+
     panel.innerHTML = [
+      '<div class="tbc-setting-group-title">窗口与毛玻璃</div>',
+      '<div class="tbc-setting-row">',
+      '  <span class="tbc-setting-label">窗口形态</span>',
+      '  <div class="tbc-seg-group">',
+      '    <button type="button" class="tbc-seg-btn' + (state.windowMode === 'float' ? ' tbc-active' : '') + '" data-tbc-action="set-window-mode" data-mode="float">浮窗</button>',
+      '    <button type="button" class="tbc-seg-btn' + (state.windowMode === 'modal' ? ' tbc-active' : '') + '" data-tbc-action="set-window-mode" data-mode="modal">居中大窗</button>',
+      '  </div>',
+      '</div>',
+      '<div class="tbc-setting-row">',
+      '  <span class="tbc-setting-label">毛玻璃效果</span>',
+      '  <button type="button" class="tbc-switch' + (state.glassEnabled ? ' tbc-on' : '') + '" data-tbc-action="toggle-glass" aria-label="切换毛玻璃效果"><span class="tbc-switch-thumb"></span></button>',
+      '</div>',
+      '<div class="tbc-setting-row">',
+      '  <span class="tbc-setting-label">不透明度</span>',
+      '  <div class="tbc-range-wrap">',
+      '    <input type="range" class="tbc-range" min="45" max="98" step="1" value="' + opacityPct + '" data-tbc-input="glass-opacity" />',
+      '    <span class="tbc-range-val" id="tbc-val-opacity">' + opacityPct + '%</span>',
+      '  </div>',
+      '</div>',
+      '<div class="tbc-setting-row">',
+      '  <span class="tbc-setting-label">模糊强度</span>',
+      '  <div class="tbc-range-wrap">',
+      '    <input type="range" class="tbc-range" min="0" max="32" step="1" value="' + state.glassBlur + '" data-tbc-input="glass-blur" />',
+      '    <span class="tbc-range-val" id="tbc-val-blur">' + state.glassBlur + 'px</span>',
+      '  </div>',
+      '</div>',
+      '<div class="tbc-setting-row">',
+      '  <span class="tbc-setting-label">窗口圆角</span>',
+      '  <div class="tbc-range-wrap">',
+      '    <input type="range" class="tbc-range" min="0" max="28" step="1" value="' + state.borderRadius + '" data-tbc-input="border-radius" />',
+      '    <span class="tbc-range-val" id="tbc-val-radius">' + state.borderRadius + 'px</span>',
+      '  </div>',
+      '</div>',
+
+      '<div class="tbc-setting-divider"></div>',
+      '<div class="tbc-setting-group-title">配色与外观自定义</div>',
+      '<div class="tbc-setting-row">',
+      '  <span class="tbc-setting-label">主题预设</span>',
+      '  <div class="tbc-seg-group">',
+      '    <button type="button" class="tbc-seg-btn' + (state.theme === 'dark' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="dark">夜间</button>',
+      '    <button type="button" class="tbc-seg-btn' + (state.theme === 'sepia' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="sepia">护眼</button>',
+      '    <button type="button" class="tbc-seg-btn' + (state.theme === 'light' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="light">日间</button>',
+      '    <button type="button" class="tbc-seg-btn' + (state.theme === 'custom' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="custom">自定</button>',
+      '  </div>',
+      '</div>',
+      '<div class="tbc-color-row">',
+      '  <label class="tbc-color-item"><span>底色</span><input type="color" class="tbc-color-input" value="' + escapeHtml(pal.bg) + '" data-tbc-input="custom-bg" /></label>',
+      '  <label class="tbc-color-item"><span>文字</span><input type="color" class="tbc-color-input" value="' + escapeHtml(pal.text) + '" data-tbc-input="custom-text" /></label>',
+      '  <label class="tbc-color-item"><span>点缀</span><input type="color" class="tbc-color-input" value="' + escapeHtml(pal.accent) + '" data-tbc-input="custom-accent" /></label>',
+      '</div>',
+
+      '<div class="tbc-setting-divider"></div>',
+      '<div class="tbc-setting-group-title">排版样式</div>',
       '<div class="tbc-setting-row">',
       '  <span class="tbc-setting-label">字号</span>',
       '  <div class="tbc-stepper">',
@@ -980,22 +1435,34 @@
       '  </div>',
       '</div>',
       '<div class="tbc-setting-row">',
-      '  <span class="tbc-setting-label">底色</span>',
+      '  <span class="tbc-setting-label">字体</span>',
       '  <div class="tbc-seg-group">',
-      '    <button type="button" class="tbc-seg-btn' + (state.theme === 'dark' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="dark">夜间</button>',
-      '    <button type="button" class="tbc-seg-btn' + (state.theme === 'sepia' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="sepia">护眼</button>',
-      '    <button type="button" class="tbc-seg-btn' + (state.theme === 'light' ? ' tbc-active' : '') + '" data-tbc-action="set-theme" data-theme="light">日间</button>',
+      '    <button type="button" class="tbc-seg-btn' + (state.fontFamily === 'sans' ? ' tbc-active' : '') + '" data-tbc-action="set-font" data-font="sans">黑体</button>',
+      '    <button type="button" class="tbc-seg-btn' + (state.fontFamily === 'serif' ? ' tbc-active' : '') + '" data-tbc-action="set-font" data-font="serif">宋体</button>',
+      '    <button type="button" class="tbc-seg-btn' + (state.fontFamily === 'kai' ? ' tbc-active' : '') + '" data-tbc-action="set-font" data-font="kai">楷体</button>',
       '  </div>',
       '</div>',
-      '<div class="tbc-setting-divider"></div>',
       '<div class="tbc-setting-row">',
-      '  <span class="tbc-setting-label">入口位置</span>',
-      '  <div class="tbc-seg-group">',
-      '    <button type="button" class="tbc-seg-btn' + (state.entryPosition === 'topbar' ? ' tbc-active' : '') + '" data-tbc-action="set-entry" data-entry="topbar">顶部栏</button>',
-      '    <button type="button" class="tbc-seg-btn' + (state.entryPosition === 'qr' ? ' tbc-active' : '') + '" data-tbc-action="set-entry" data-entry="qr">快捷回复</button>',
-      '  </div>',
+      '  <span class="tbc-setting-label">首行缩进</span>',
+      '  <button type="button" class="tbc-switch' + (state.textIndent ? ' tbc-on' : '') + '" data-tbc-action="toggle-indent" aria-label="切换首行缩进"><span class="tbc-switch-thumb"></span></button>',
       '</div>',
-      '<button type="button" class="tbc-reset-link" data-tbc-action="reset-defaults">恢复默认设置</button>',
+
+      '<div class="tbc-setting-divider"></div>',
+      '<div class="tbc-setting-group-title">快捷入口（支持同时开启）</div>',
+      '<div class="tbc-setting-row">',
+      '  <span class="tbc-setting-label">顶部状态栏图标</span>',
+      '  <button type="button" class="tbc-switch' + (state.showInTopbar ? ' tbc-on' : '') + '" data-tbc-action="toggle-topbar" aria-label="切换顶部栏图标"><span class="tbc-switch-thumb"></span></button>',
+      '</div>',
+      '<div class="tbc-setting-row">',
+      '  <span class="tbc-setting-label">Quick Reply 栏按钮</span>',
+      '  <button type="button" class="tbc-switch' + (state.showInQr ? ' tbc-on' : '') + '" data-tbc-action="toggle-qr" aria-label="切换快捷回复栏按钮"><span class="tbc-switch-thumb"></span></button>',
+      '</div>',
+
+      '<div class="tbc-setting-divider"></div>',
+      '<div class="tbc-setting-footer">',
+      '  <button type="button" class="tbc-reset-link" data-tbc-action="reset-float-pos">重置浮窗位置</button>',
+      '  <button type="button" class="tbc-reset-link" data-tbc-action="reset-defaults">恢复默认外观</button>',
+      '</div>',
     ].join('');
   }
 
@@ -1004,18 +1471,25 @@
     if (!listEl) return;
     const book = state.books.find((b) => b.id === runtime.currentBookId);
     const curIdx = book ? (Number(book.chapterIndex) || 0) : 0;
+    const kw = (runtime.tocKeyword || '').trim().toLowerCase();
 
-    listEl.innerHTML = runtime.chapters.map((ch, idx) => {
+    const html = [];
+    for (let idx = 0; idx < runtime.chapters.length; idx++) {
+      const ch = runtime.chapters[idx];
+      if (kw && ch.title.toLowerCase().indexOf(kw) === -1) continue;
       const cls = idx === curIdx ? 'tbc-toc-item tbc-current' : 'tbc-toc-item';
-      return '<button type="button" class="' + cls + '" data-tbc-action="jump-chapter" data-chapter-idx="' + idx + '">' + escapeHtml(ch.title) + '</button>';
-    }).join('');
+      html.push('<button type="button" class="' + cls + '" data-tbc-action="jump-chapter" data-chapter-idx="' + idx + '">' + escapeHtml(ch.title) + '</button>');
+    }
 
-    // 自动滚到当前章节附近
-    const activeItem = listEl.querySelector('.tbc-current');
-    if (activeItem && typeof activeItem.scrollIntoView === 'function') {
-      try {
-        activeItem.scrollIntoView({ block: 'center' });
-      } catch (e) {}
+    listEl.innerHTML = html.length > 0
+      ? html.join('')
+      : '<div class="tbc-reader-loading"><span>未找到匹配的章节</span></div>';
+
+    if (!kw) {
+      const activeItem = listEl.querySelector('.tbc-current');
+      if (activeItem && typeof activeItem.scrollIntoView === 'function') {
+        try { activeItem.scrollIntoView({ block: 'center' }); } catch (e) {}
+      }
     }
   }
 
@@ -1046,11 +1520,10 @@
     const pct = calcBookPercent(idx, restoreScrollRatio || 0);
     footerEl.innerHTML = [
       '<button type="button" class="tbc-nav-btn" data-tbc-action="prev-chapter"' + (idx <= 0 ? ' disabled' : '') + '>' + ICONS.prev + '<span>上一章</span></button>',
-      '<span class="tbc-progress-label" id="tbc-progress-label">第 ' + (idx + 1) + ' / ' + total + ' 章 · ' + pct + '%</span>',
+      '<button type="button" class="tbc-progress-btn" id="tbc-progress-label" data-tbc-action="toggle-toc" title="点击打开章节目录">第 ' + (idx + 1) + '/' + total + ' 章 · ' + pct + '%</button>',
       '<button type="button" class="tbc-nav-btn" data-tbc-action="next-chapter"' + (idx >= total - 1 ? ' disabled' : '') + '><span>下一章</span>' + ICONS.next + '</button>',
     ].join('');
 
-    // 恢复滚动位置
     requestAnimationFrame(() => {
       const maxScroll = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
       if (restoreScrollRatio && maxScroll > 0) {
@@ -1060,7 +1533,6 @@
       }
     });
 
-    // 更新书本进度元数据
     book.chapterIndex = idx;
     book.chapterTitle = ch.title;
     book.scrollRatio = clamp(Number(restoreScrollRatio) || 0, 0, 1);
@@ -1096,31 +1568,29 @@
 
     const label = document.getElementById('tbc-progress-label');
     if (label) {
-      label.textContent = '第 ' + (idx + 1) + ' / ' + runtime.chapters.length + ' 章 · ' + pct + '%';
+      label.textContent = '第 ' + (idx + 1) + '/' + runtime.chapters.length + ' 章 · ' + pct + '%';
     }
 
     persistState(Boolean(immediate));
   }
 
   // =========================================================================
-  // 8. 业务操作：打开弹窗 / 上传 / 打开书 / 删除 / 切章 / 重试同步
+  // 10. 业务操作
   // =========================================================================
 
   function closeOverlays() {
     runtime.tocOpen = false;
     runtime.settingsOpen = false;
-    const mask = document.getElementById('tbc-drawer-mask');
-    const toc = document.getElementById('tbc-toc-drawer');
-    const panel = document.getElementById('tbc-settings-panel');
-    if (mask) mask.classList.remove('tbc-show');
-    if (toc) toc.classList.remove('tbc-show');
-    if (panel) panel.classList.remove('tbc-show');
+    document.getElementById('tbc-drawer-mask')?.classList.remove('tbc-show');
+    document.getElementById('tbc-toc-drawer')?.classList.remove('tbc-show');
+    document.getElementById('tbc-settings-panel')?.classList.remove('tbc-show');
     renderHeader();
   }
 
   function openModal() {
     loadAndMergeState();
-    applyReadingStyleVars();
+    runtime.collapsed = false;
+    applyAppearanceVars();
     syncExtSettingsUI();
 
     const root = document.getElementById(ROOT_ID);
@@ -1131,8 +1601,8 @@
     closeOverlays();
     updateReplyBannerUI();
     root.classList.add('tbc-open');
+    applyWindowGeometry();
 
-    // 如果上次离开时正在读某本书且书仍在书架，直接打开书架或由用户选书（默认展示书架，清晰可控）
     if (runtime.view === 'reader' && state.books.some((b) => b.id === runtime.currentBookId)) {
       renderHeader();
     } else {
@@ -1148,10 +1618,106 @@
     }
     closeOverlays();
     runtime.isOpen = false;
+    runtime.collapsed = false;
     runtime.replyReady = false;
     updateReplyBannerUI();
     const root = document.getElementById(ROOT_ID);
-    if (root) root.classList.remove('tbc-open');
+    if (root) {
+      root.classList.remove('tbc-open');
+      root.classList.remove('tbc-collapsed');
+    }
+  }
+
+  function toggleModal() {
+    if (runtime.isOpen) {
+      if (runtime.collapsed) {
+        runtime.collapsed = false;
+        applyAppearanceVars();
+        renderHeader();
+      } else {
+        closeModal();
+      }
+    } else {
+      openModal();
+    }
+  }
+
+  function setWindowMode(mode) {
+    state.windowMode = mode === 'modal' ? 'modal' : 'float';
+    runtime.collapsed = false;
+    state.prefsUpdatedAt = Date.now();
+    applyAppearanceVars();
+    syncExtSettingsUI();
+    renderHeader();
+    if (runtime.settingsOpen) renderSettingsPanel();
+    persistState(false);
+    showToast(state.windowMode === 'float' ? '已切换为浮窗模式（可拖动移位与调大小）' : '已切换为居中大窗模式');
+  }
+
+  function setEntryVisibility(which, enabled) {
+    if (which === 'topbar') {
+      state.showInTopbar = Boolean(enabled);
+    } else if (which === 'qr') {
+      state.showInQr = Boolean(enabled);
+    }
+    state.prefsUpdatedAt = Date.now();
+    persistState(true);
+
+    const qrRes = mountEntryButtons();
+    setupQrObserver();
+    syncExtSettingsUI();
+    if (runtime.settingsOpen) renderSettingsPanel();
+
+    if (!state.showInTopbar && !state.showInQr) {
+      showToast('两个快捷入口都已关闭，之后可在「扩展」面板或输入 /tbc 打开', 3600);
+    } else if (which === 'qr' && enabled) {
+      if (qrRes.mode === 'native-qr') {
+        showToast('已添加到 Quick Reply 快捷回复栏');
+      } else if (qrRes.mode === 'fallback-bar') {
+        showToast('未检测到原生 QR 栏，已在输入框上方创建兼容快捷入口（也支持 /tbc 指令）', 3600);
+      }
+    } else if (which === 'topbar') {
+      showToast(enabled ? '已在顶部状态栏显示入口图标' : '已隐藏顶部状态栏入口图标');
+    }
+  }
+
+  function resetFloatGeometry() {
+    state.floatRect = getDefaultFloatRect();
+    runtime.collapsed = false;
+    applyAppearanceVars();
+    renderHeader();
+    persistState(false);
+    showToast('浮窗位置与大小已重置');
+  }
+
+  function resetAppearanceDefaults() {
+    state.windowMode = DEFAULT_STATE.windowMode;
+    state.glassEnabled = DEFAULT_STATE.glassEnabled;
+    state.glassOpacity = DEFAULT_STATE.glassOpacity;
+    state.glassBlur = DEFAULT_STATE.glassBlur;
+    state.borderRadius = DEFAULT_STATE.borderRadius;
+    state.theme = DEFAULT_STATE.theme;
+    state.customBg = DEFAULT_STATE.customBg;
+    state.customText = DEFAULT_STATE.customText;
+    state.customAccent = DEFAULT_STATE.customAccent;
+    state.fontSize = DEFAULT_STATE.fontSize;
+    state.lineHeight = DEFAULT_STATE.lineHeight;
+    state.fontFamily = DEFAULT_STATE.fontFamily;
+    state.textIndent = DEFAULT_STATE.textIndent;
+    state.showInTopbar = DEFAULT_STATE.showInTopbar;
+    state.showInQr = DEFAULT_STATE.showInQr;
+    state.floatRect = getDefaultFloatRect();
+    runtime.collapsed = false;
+    state.prefsUpdatedAt = Date.now();
+
+    persistState(true);
+    applyAppearanceVars();
+    mountEntryButtons();
+    setupQrObserver();
+    syncExtSettingsUI();
+    renderHeader();
+    if (runtime.settingsOpen) renderSettingsPanel();
+    showToast('已恢复默认毛玻璃浮窗外观（书架小说不受影响）');
   }
 
   async function handleFileUpload(fileList) {
@@ -1181,10 +1747,7 @@
         const title = (file.name || '未命名小说').replace(/\.txt$/i, '').trim() || '未命名小说';
         const safeFileName = 'tbc_' + bookId + '.txt';
 
-        // 先缓存到本机 IndexedDB
         await idbPut(bookId, text);
-
-        // 再上传到酒馆服务端供跨设备同步
         const uploadRes = await uploadTextToServer(safeFileName, text);
         if (uploadRes.ok) syncedCount++;
 
@@ -1220,7 +1783,7 @@
       if (syncedCount === okCount) {
         showToast('已加入书架并同步至服务端，手机与电脑均可直接阅读', 3000);
       } else {
-        showToast('已加入书架（部分文件服务端同步未成功，已存本机缓存，可点击同步按钮重试）', 3800);
+        showToast('已加入书架（服务端同步未成功，已存本机缓存，可点同步按钮重试）', 3600);
       }
     }
   }
@@ -1254,6 +1817,7 @@
 
     runtime.view = 'reader';
     runtime.currentBookId = book.id;
+    runtime.tocKeyword = '';
     closeOverlays();
 
     const shelfEl = document.getElementById('tbc-shelf-view');
@@ -1282,7 +1846,7 @@
         scrollEl.innerHTML = [
           '<div class="tbc-reader-loading">',
           '  <span>无法读取这本书的正文。</span>',
-          '  <span>若这本书是在另一台设备上仅保存为本机缓存，请在原设备点击同步按钮，或在此设备重新上传。</span>',
+          '  <span>若该书在另一台设备仅保存为本机缓存，请在原设备点击同步按钮，或在此设备重新上传。</span>',
           '  <button type="button" class="tbc-primary-btn" data-tbc-action="back-shelf">返回书架</button>',
           '</div>',
         ].join('');
@@ -1321,42 +1885,11 @@
     showToast('已从书架移除');
   }
 
-  function updateEntryPosition(pos) {
-    state.entryPosition = pos === 'qr' ? 'qr' : 'topbar';
-    state.prefsUpdatedAt = Date.now();
-    persistState(true);
-    mountEntryButton();
-    setupQrObserver();
-    syncExtSettingsUI();
-    renderSettingsPanel();
-
-    if (state.entryPosition === 'qr' && !findVisibleQrContainer()) {
-      showToast('当前未开启快捷回复栏，已暂时保留在顶部栏，开启快捷回复后会自动移入', 3400);
-    } else {
-      showToast(state.entryPosition === 'qr' ? '入口已收纳到快捷回复栏' : '入口已收纳到顶部栏');
-    }
-  }
-
-  function resetAppearanceDefaults() {
-    state.theme = DEFAULT_STATE.theme;
-    state.fontSize = DEFAULT_STATE.fontSize;
-    state.lineHeight = DEFAULT_STATE.lineHeight;
-    state.entryPosition = DEFAULT_STATE.entryPosition;
-    state.prefsUpdatedAt = Date.now();
-    persistState(true);
-    applyReadingStyleVars();
-    mountEntryButton();
-    syncExtSettingsUI();
-    renderSettingsPanel();
-    showToast('已恢复默认外观与入口位置（书架小说不受影响）');
-  }
-
   // =========================================================================
-  // 9. 事件委托与酒馆事件监听（严格防穿透）
+  // 11. 事件委托与酒馆事件监听
   // =========================================================================
 
   function bindModalEvents(root) {
-    // 在根容器边界拦截事件，防止穿透到酒馆底层，同时保证弹窗内所有按钮都能正常冒泡到根委托
     root.addEventListener('pointerdown', (e) => {
       runtime.pointerDownOnBackdrop = Boolean(e.target && e.target.classList && e.target.classList.contains('tbc-backdrop'));
       e.stopPropagation();
@@ -1365,6 +1898,71 @@
     root.addEventListener('wheel', (e) => {
       e.stopPropagation();
     }, { passive: true });
+
+    // 滑块与取色器实时响应
+    root.addEventListener('input', (e) => {
+      const el = e.target;
+      if (!el || !el.getAttribute) return;
+
+      if (el.id === 'tbc-toc-search') {
+        runtime.tocKeyword = el.value || '';
+        renderTocList();
+        return;
+      }
+
+      const kind = el.getAttribute('data-tbc-input');
+      if (!kind) return;
+
+      if (kind === 'glass-opacity') {
+        const pct = clamp(Number(el.value) || 78, 45, 98);
+        state.glassOpacity = Number((pct / 100).toFixed(2));
+        state.glassEnabled = true;
+        state.prefsUpdatedAt = Date.now();
+        const v = document.getElementById('tbc-val-opacity');
+        if (v) v.textContent = pct + '%';
+        applyAppearanceVars();
+      } else if (kind === 'glass-blur') {
+        const px = clamp(Number(el.value) || 0, 0, 32);
+        state.glassBlur = px;
+        state.glassEnabled = true;
+        state.prefsUpdatedAt = Date.now();
+        const v = document.getElementById('tbc-val-blur');
+        if (v) v.textContent = px + 'px';
+        applyAppearanceVars();
+      } else if (kind === 'border-radius') {
+        const px = clamp(Number(el.value) || 0, 0, 28);
+        state.borderRadius = px;
+        state.prefsUpdatedAt = Date.now();
+        const v = document.getElementById('tbc-val-radius');
+        if (v) v.textContent = px + 'px';
+        applyAppearanceVars();
+      } else if (kind === 'custom-bg' || kind === 'custom-text' || kind === 'custom-accent') {
+        const pal = getActivePalette();
+        if (state.theme !== 'custom') {
+          state.customBg = pal.bg;
+          state.customText = pal.text;
+          state.customAccent = pal.accent;
+          state.theme = 'custom';
+        }
+        if (kind === 'custom-bg') state.customBg = normalizeHex(el.value, state.customBg);
+        if (kind === 'custom-text') state.customText = normalizeHex(el.value, state.customText);
+        if (kind === 'custom-accent') state.customAccent = normalizeHex(el.value, state.customAccent);
+        state.prefsUpdatedAt = Date.now();
+        applyAppearanceVars();
+      }
+    });
+
+    // 滑块/取色器松手落盘
+    root.addEventListener('change', (e) => {
+      const el = e.target;
+      if (!el || !el.getAttribute) return;
+      const kind = el.getAttribute('data-tbc-input');
+      if (!kind) return;
+      persistState(false);
+      if (kind.startsWith('custom-') || kind === 'glass-opacity' || kind === 'glass-blur') {
+        renderSettingsPanel();
+      }
+    });
 
     // 统一点击事件委托
     root.addEventListener('click', (e) => {
@@ -1384,7 +1982,7 @@
 
       switch (action) {
         case 'backdrop':
-          if (runtime.pointerDownOnBackdrop) closeModal();
+          if (state.windowMode === 'modal' && runtime.pointerDownOnBackdrop) closeModal();
           break;
         case 'close-modal':
           closeModal();
@@ -1392,6 +1990,38 @@
         case 'dismiss-reply':
           runtime.replyReady = false;
           updateReplyBannerUI();
+          break;
+        case 'toggle-collapse':
+          runtime.collapsed = !runtime.collapsed;
+          if (runtime.collapsed) closeOverlays();
+          applyAppearanceVars();
+          renderHeader();
+          break;
+        case 'toggle-window-mode':
+          setWindowMode(state.windowMode === 'float' ? 'modal' : 'float');
+          break;
+        case 'set-window-mode':
+          setWindowMode(target.getAttribute('data-mode') === 'modal' ? 'modal' : 'float');
+          break;
+        case 'toggle-glass':
+          state.glassEnabled = !state.glassEnabled;
+          state.prefsUpdatedAt = Date.now();
+          applyAppearanceVars();
+          renderSettingsPanel();
+          persistState(false);
+          break;
+        case 'toggle-indent':
+          state.textIndent = !state.textIndent;
+          state.prefsUpdatedAt = Date.now();
+          applyAppearanceVars();
+          renderSettingsPanel();
+          persistState(false);
+          break;
+        case 'toggle-topbar':
+          setEntryVisibility('topbar', !state.showInTopbar);
+          break;
+        case 'toggle-qr':
+          setEntryVisibility('qr', !state.showInQr);
           break;
         case 'trigger-upload': {
           const inp = document.getElementById('tbc-file-input');
@@ -1423,10 +2053,16 @@
           renderShelfView();
           break;
         case 'toggle-toc': {
+          if (runtime.collapsed) {
+            runtime.collapsed = false;
+            applyAppearanceVars();
+          }
           const opening = !runtime.tocOpen;
           closeOverlays();
           if (opening) {
             runtime.tocOpen = true;
+            const searchInp = document.getElementById('tbc-toc-search');
+            if (searchInp) searchInp.value = runtime.tocKeyword || '';
             renderTocList();
             document.getElementById('tbc-drawer-mask')?.classList.add('tbc-show');
             document.getElementById('tbc-toc-drawer')?.classList.add('tbc-show');
@@ -1435,6 +2071,10 @@
           break;
         }
         case 'toggle-settings': {
+          if (runtime.collapsed) {
+            runtime.collapsed = false;
+            applyAppearanceVars();
+          }
           const opening = !runtime.settingsOpen;
           closeOverlays();
           if (opening) {
@@ -1473,51 +2113,58 @@
           break;
         }
         case 'font-dec':
-          state.fontSize = clamp(state.fontSize - 1, 13, 26);
+          state.fontSize = clamp(state.fontSize - 1, 13, 28);
           state.prefsUpdatedAt = Date.now();
-          applyReadingStyleVars();
+          applyAppearanceVars();
           renderSettingsPanel();
           persistState(false);
           break;
         case 'font-inc':
-          state.fontSize = clamp(state.fontSize + 1, 13, 26);
+          state.fontSize = clamp(state.fontSize + 1, 13, 28);
           state.prefsUpdatedAt = Date.now();
-          applyReadingStyleVars();
+          applyAppearanceVars();
           renderSettingsPanel();
           persistState(false);
           break;
         case 'lh-dec':
           state.lineHeight = Number(clamp(state.lineHeight - 0.1, 1.4, 2.4).toFixed(1));
           state.prefsUpdatedAt = Date.now();
-          applyReadingStyleVars();
+          applyAppearanceVars();
           renderSettingsPanel();
           persistState(false);
           break;
         case 'lh-inc':
           state.lineHeight = Number(clamp(state.lineHeight + 0.1, 1.4, 2.4).toFixed(1));
           state.prefsUpdatedAt = Date.now();
-          applyReadingStyleVars();
+          applyAppearanceVars();
           renderSettingsPanel();
           persistState(false);
           break;
         case 'set-theme': {
           const theme = target.getAttribute('data-theme');
-          if (['dark', 'sepia', 'light'].includes(theme)) {
+          if (['dark', 'sepia', 'light', 'custom'].includes(theme)) {
             state.theme = theme;
             state.prefsUpdatedAt = Date.now();
-            applyReadingStyleVars();
+            applyAppearanceVars();
             renderSettingsPanel();
             persistState(false);
           }
           break;
         }
-        case 'set-entry': {
-          const entry = target.getAttribute('data-entry');
-          if (entry === 'topbar' || entry === 'qr') {
-            updateEntryPosition(entry);
+        case 'set-font': {
+          const f = target.getAttribute('data-font');
+          if (['sans', 'serif', 'kai'].includes(f)) {
+            state.fontFamily = f;
+            state.prefsUpdatedAt = Date.now();
+            applyAppearanceVars();
+            renderSettingsPanel();
+            persistState(false);
           }
           break;
         }
+        case 'reset-float-pos':
+          resetFloatGeometry();
+          break;
         case 'reset-defaults':
           resetAppearanceDefaults();
           break;
@@ -1526,7 +2173,6 @@
       }
     });
 
-    // 文件上传监听
     const fileInput = document.getElementById('tbc-file-input');
     if (fileInput) {
       fileInput.addEventListener('change', (e) => {
@@ -1534,7 +2180,6 @@
       });
     }
 
-    // 滚动停顿自动存进度
     const scrollEl = document.getElementById('tbc-reader-scroll');
     if (scrollEl) {
       scrollEl.addEventListener('scroll', () => {
@@ -1545,25 +2190,24 @@
       }, { passive: true });
     }
 
-    // 切后台或关闭页面时强制落盘进度
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden' && runtime.isOpen && runtime.view === 'reader') {
         saveCurrentScrollProgress(true);
       }
     });
 
-    // 键盘快捷键（仅在弹窗开启时生效）
     document.addEventListener('keydown', (e) => {
       if (!runtime.isOpen) return;
+      const tag = (e.target && e.target.tagName) || '';
       if (e.key === 'Escape') {
-        e.preventDefault();
         if (runtime.tocOpen || runtime.settingsOpen) {
+          e.preventDefault();
           closeOverlays();
-        } else {
+        } else if (state.windowMode === 'modal') {
+          e.preventDefault();
           closeModal();
         }
-      } else if (runtime.view === 'reader' && !runtime.tocOpen && !runtime.settingsOpen) {
-        const tag = (e.target && e.target.tagName) || '';
+      } else if (runtime.view === 'reader' && !runtime.tocOpen && !runtime.settingsOpen && !runtime.collapsed) {
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         const book = state.books.find((b) => b.id === runtime.currentBookId);
         if (!book) return;
@@ -1585,8 +2229,7 @@
       if (!Array.isArray(chat) || chat.length === 0) return false;
       for (let i = chat.length - 1; i >= 0; i--) {
         const m = chat[i];
-        if (!m) continue;
-        if (m.role === 'system') continue;
+        if (!m || m.role === 'system') continue;
         return !m.is_user && m.role !== 'user';
       }
     } catch (e) {}
@@ -1644,10 +2287,10 @@
 
       if (event_types.CHAT_CHANGED) {
         eventSource.on(event_types.CHAT_CHANGED, () => {
-          if (state.entryPosition === 'qr') {
+          if (state.showInQr) {
             setTimeout(() => {
               if (!document.getElementById(QR_BTN_ID)) {
-                mountEntryButton();
+                mountQrButton();
               }
             }, 300);
           }
@@ -1659,29 +2302,33 @@
   }
 
   // =========================================================================
-  // 10. 安全初始化（APP_READY + 轮询兜底 + 幂等）
+  // 12. 安全初始化（APP_READY + 轮询兜底 + 幂等）
   // =========================================================================
 
   function init() {
     loadAndMergeState();
     mountModalRoot();
-    mountEntryButton();
+    mountEntryButtons();
     setupQrObserver();
     mountExtensionsSettingsPanel();
     bindSillyTavernEvents();
+    registerSlashCommandSafe();
 
-    // 兜底重检入口按钮（防止顶部栏或快捷回复栏晚于插件脚本渲染）
     setTimeout(() => {
       try {
-        if (!document.getElementById(TOPBAR_BTN_ID) && !document.getElementById(QR_BTN_ID)) {
-          mountEntryButton();
+        if (state.showInTopbar && !document.getElementById(TOPBAR_BTN_ID)) {
+          mountTopbarButton();
+        }
+        if (state.showInQr && !document.getElementById(QR_BTN_ID)) {
+          mountQrButton();
           setupQrObserver();
         }
         if (!document.getElementById(EXT_PANEL_ID)) {
           mountExtensionsSettingsPanel();
         }
+        registerSlashCommandSafe();
       } catch (e) {}
-    }, 1500);
+    }, 1600);
 
     console.info('[' + PLUGIN_NAME + '] v' + PLUGIN_VERSION + ' initialized. Changelog:', CHANGELOG[0]?.version);
   }

@@ -1,9 +1,10 @@
 /* ==========================================================================
-   茶歇角 (tea-break-corner) v1.0.1
+   茶歇角 (tea-break-corner) v1.1.0
+   浮窗模式 + 毛玻璃材质 + 外观深度自定义 + 顶部栏与 Quick Reply 双入口
    全部样式使用 tbc- 前缀隔离，不污染酒馆原生样式
    ========================================================================== */
 
-/* --- 顶部栏入口按钮 --- */
+/* --- 顶部状态栏入口按钮 --- */
 .tbc-topbar-btn {
   position: relative;
   display: inline-flex;
@@ -17,7 +18,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--SmartThemeBodyColor, #dcdcdc);
-  opacity: 0.78;
+  opacity: 0.8;
   cursor: pointer;
   transition: opacity 0.18s ease, background-color 0.18s ease, transform 0.15s ease;
   flex-shrink: 0;
@@ -28,7 +29,7 @@
 .tbc-topbar-btn:hover,
 .tbc-topbar-btn:focus-visible {
   opacity: 1;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.1);
   outline: none;
 }
 
@@ -43,7 +44,29 @@
   pointer-events: none;
 }
 
-/* --- 快捷回复栏入口按钮 --- */
+/* --- Quick Reply 栏目入口按钮与兼容挂载槽 --- */
+#qr--bar.tbc-qr-bar-force {
+  display: flex !important;
+  visibility: visible !important;
+}
+
+.tbc-qr-fallback-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 4px 6px 2px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.tbc-qr-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .tbc-qr-btn {
   position: relative;
   display: inline-flex !important;
@@ -115,6 +138,14 @@
   opacity: 0.9;
 }
 
+.tbc-ext-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
 .tbc-ext-actions {
   display: flex;
   gap: 8px;
@@ -122,69 +153,87 @@
   margin-top: 10px;
 }
 
-/* --- 根容器与主题变量 --- */
+.tbc-ext-tip {
+  margin-top: 8px;
+  font-size: 11.5px;
+  opacity: 0.72;
+  line-height: 1.45;
+}
+
+/* --- 根容器与外观自定义 CSS 变量 --- */
 #tbc-root {
-  --tbc-bg: #181a1f;
-  --tbc-surface: #21242c;
-  --tbc-surface-2: #292d37;
-  --tbc-border: rgba(255, 255, 255, 0.09);
-  --tbc-text: #dce0e8;
-  --tbc-text-muted: #8d96a6;
+  --tbc-bg-rgb: 24, 26, 31;
+  --tbc-surface-rgb: 33, 36, 44;
+  --tbc-surface2-rgb: 44, 48, 58;
+  --tbc-opacity: 0.78;
+  --tbc-surface-opacity: 0.84;
+  --tbc-blur: 16px;
+  --tbc-radius: 16px;
+
+  --tbc-bg: rgba(var(--tbc-bg-rgb), var(--tbc-opacity));
+  --tbc-surface: rgba(var(--tbc-surface-rgb), var(--tbc-surface-opacity));
+  --tbc-surface-solid: rgb(var(--tbc-surface-rgb));
+  --tbc-surface-2: rgba(var(--tbc-surface2-rgb), 0.76);
+  --tbc-border: rgba(255, 255, 255, 0.14);
+  --tbc-glass-highlight: rgba(255, 255, 255, 0.12);
+  --tbc-text: #e2e6ee;
+  --tbc-text-muted: rgba(226, 230, 238, 0.64);
   --tbc-accent: #c8a87b;
-  --tbc-accent-bg: rgba(200, 168, 123, 0.14);
-  --tbc-danger: #d96b6b;
-  --tbc-danger-bg: rgba(217, 107, 107, 0.14);
-  --tbc-ok: #78b795;
-  --tbc-ok-bg: rgba(120, 183, 149, 0.16);
-  --tbc-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  --tbc-accent-bg: rgba(200, 168, 123, 0.18);
+  --tbc-danger: #e07272;
+  --tbc-danger-bg: rgba(224, 114, 114, 0.16);
+  --tbc-ok: #78c49d;
+  --tbc-ok-bg: rgba(120, 196, 157, 0.18);
+  --tbc-shadow: 0 18px 52px rgba(0, 0, 0, 0.48);
+
   --tbc-font-size: 16px;
   --tbc-line-height: 1.8;
+  --tbc-font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --tbc-text-indent: 2em;
 
   position: fixed;
   inset: 0;
   z-index: 2000100;
   display: none;
-  align-items: center;
-  justify-content: center;
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   box-sizing: border-box;
   -webkit-font-smoothing: antialiased;
 }
 
 #tbc-root.tbc-open {
+  display: block;
+}
+
+#tbc-root.tbc-mode-modal.tbc-open {
   display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-#tbc-root[data-theme="sepia"] {
-  --tbc-bg: #f4ecd8;
-  --tbc-surface: #ebe1c8;
-  --tbc-surface-2: #e2d5b7;
-  --tbc-border: rgba(74, 58, 41, 0.14);
-  --tbc-text: #382e24;
-  --tbc-text-muted: #7b6a56;
-  --tbc-accent: #9b6a3b;
-  --tbc-accent-bg: rgba(155, 106, 59, 0.13);
-  --tbc-danger: #b84a4a;
-  --tbc-danger-bg: rgba(184, 74, 74, 0.12);
-  --tbc-ok: #3f7d5c;
-  --tbc-ok-bg: rgba(63, 125, 92, 0.14);
-  --tbc-shadow: 0 20px 56px rgba(45, 34, 22, 0.28);
+/* 浮窗模式下根容器不拦截底层点击，允许边看书边点酒馆聊天 */
+#tbc-root.tbc-mode-float {
+  pointer-events: none;
 }
 
-#tbc-root[data-theme="light"] {
-  --tbc-bg: #f7f8fa;
-  --tbc-surface: #ffffff;
-  --tbc-surface-2: #eef1f5;
-  --tbc-border: rgba(25, 33, 46, 0.10);
-  --tbc-text: #22272f;
-  --tbc-text-muted: #6c7788;
-  --tbc-accent: #4c7c68;
-  --tbc-accent-bg: rgba(76, 124, 104, 0.12);
-  --tbc-danger: #c74f4f;
-  --tbc-danger-bg: rgba(199, 79, 79, 0.11);
-  --tbc-ok: #357c59;
-  --tbc-ok-bg: rgba(53, 124, 89, 0.13);
-  --tbc-shadow: 0 20px 56px rgba(15, 23, 42, 0.22);
+#tbc-root.tbc-mode-float .tbc-backdrop {
+  display: none;
+}
+
+#tbc-root.tbc-mode-float .tbc-modal {
+  pointer-events: auto;
+  position: fixed;
+  margin: 0;
+  animation: tbc-float-in 0.18s ease forwards;
+}
+
+#tbc-root.tbc-mode-float.tbc-collapsed .tbc-modal {
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+#tbc-root.tbc-mode-float.tbc-collapsed .tbc-body,
+#tbc-root.tbc-mode-float.tbc-collapsed .tbc-resize-handle {
+  display: none !important;
 }
 
 #tbc-root *,
@@ -193,32 +242,42 @@
   box-sizing: border-box;
 }
 
-/* 遮罩层 */
+/* 遮罩层（仅居中大窗模式显示） */
 .tbc-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(8, 10, 14, 0.62);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
+  background: rgba(8, 10, 14, 0.56);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   animation: tbc-fade-in 0.18s ease forwards;
 }
 
-/* 居中主弹窗 */
+/* 主窗口容器（支持毛玻璃与实体切换） */
 .tbc-modal {
   position: relative;
   z-index: 1;
   width: min(760px, 94vw);
   height: min(86vh, 840px);
-  max-height: 92dvh;
+  max-height: 94dvh;
+  max-width: 96vw;
   background: var(--tbc-bg);
   color: var(--tbc-text);
   border: 1px solid var(--tbc-border);
-  border-radius: 14px;
-  box-shadow: var(--tbc-shadow);
+  border-radius: var(--tbc-radius);
+  box-shadow: var(--tbc-shadow), inset 0 1px 0 var(--tbc-glass-highlight);
+  backdrop-filter: blur(var(--tbc-blur)) saturate(1.25);
+  -webkit-backdrop-filter: blur(var(--tbc-blur)) saturate(1.25);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   animation: tbc-pop-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+#tbc-root[data-glass="off"] .tbc-modal,
+#tbc-root[data-glass="off"] .tbc-settings-panel,
+#tbc-root[data-glass="off"] .tbc-toc-drawer {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 @keyframes tbc-fade-in {
@@ -231,34 +290,50 @@
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@keyframes tbc-float-in {
+  from { opacity: 0; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 @keyframes tbc-slide-down {
-  from { opacity: 0; transform: translateY(-8px); }
+  from { opacity: 0; transform: translateY(-6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes tbc-pulse-dot {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.85); }
+  50% { opacity: 0.42; transform: scale(0.84); }
 }
 
-/* --- 顶栏 --- */
+/* --- 顶栏（浮窗模式下支持按住拖动） --- */
 .tbc-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px 14px;
-  min-height: 52px;
+  gap: 6px;
+  padding: 9px 12px;
+  min-height: 50px;
   background: var(--tbc-surface);
   border-bottom: 1px solid var(--tbc-border);
   flex-shrink: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#tbc-root.tbc-mode-float .tbc-header {
+  cursor: grab;
+  touch-action: none;
+}
+
+#tbc-root.tbc-mode-float .tbc-header.tbc-dragging {
+  cursor: grabbing;
 }
 
 .tbc-header-left,
 .tbc-header-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 
@@ -266,25 +341,42 @@
   flex: 1;
 }
 
+.tbc-drag-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 24px;
+  color: var(--tbc-text-muted);
+  opacity: 0.65;
+  flex-shrink: 0;
+}
+
+.tbc-drag-grip svg {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
 .tbc-brand {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 15px;
+  gap: 7px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--tbc-text);
   white-space: nowrap;
 }
 
 .tbc-brand svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   color: var(--tbc-accent);
   flex-shrink: 0;
 }
 
 .tbc-header-title {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--tbc-text);
   overflow: hidden;
@@ -297,15 +389,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  height: 34px;
-  min-width: 34px;
-  padding: 0 8px;
+  gap: 4px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 7px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
   color: var(--tbc-text);
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
   transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
   flex-shrink: 0;
@@ -316,7 +408,7 @@
 }
 
 .tbc-icon-btn:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
 }
 
 .tbc-icon-btn.tbc-active {
@@ -326,8 +418,8 @@
 }
 
 .tbc-icon-btn svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
   display: block;
   pointer-events: none;
   flex-shrink: 0;
@@ -337,17 +429,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 13px;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
   border: 1px solid var(--tbc-accent);
   border-radius: 8px;
   background: var(--tbc-accent-bg);
   color: var(--tbc-accent);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: opacity 0.16s ease, transform 0.12s ease, background-color 0.16s ease;
+  transition: opacity 0.16s ease, transform 0.12s ease;
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -371,12 +463,12 @@
   display: none;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 8px 14px;
+  gap: 8px;
+  padding: 7px 12px;
   background: var(--tbc-ok-bg);
   border-bottom: 1px solid var(--tbc-border);
   color: var(--tbc-ok);
-  font-size: 13px;
+  font-size: 12.5px;
   flex-shrink: 0;
   animation: tbc-slide-down 0.22s ease forwards;
 }
@@ -388,7 +480,7 @@
 .tbc-reply-info {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   font-weight: 500;
   cursor: pointer;
   min-width: 0;
@@ -411,12 +503,12 @@
 }
 
 .tbc-reply-go {
-  padding: 4px 10px;
+  padding: 3px 9px;
   border-radius: 999px;
   border: 1px solid var(--tbc-ok);
   background: transparent;
   color: var(--tbc-ok);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -436,13 +528,8 @@
   border-radius: 6px;
   background: transparent;
   color: var(--tbc-ok);
-  opacity: 0.8;
+  opacity: 0.85;
   cursor: pointer;
-}
-
-.tbc-reply-dismiss:hover {
-  opacity: 1;
-  background: rgba(0, 0, 0, 0.08);
 }
 
 .tbc-reply-dismiss svg {
@@ -450,21 +537,21 @@
   height: 14px;
 }
 
-/* --- 内部轻量提示条 (Toast) --- */
+/* --- 内部 Toast --- */
 .tbc-toast {
   position: absolute;
   left: 50%;
-  bottom: 18px;
+  bottom: 16px;
   transform: translate(-50%, 10px);
-  z-index: 40;
-  max-width: 88%;
-  padding: 8px 14px;
+  z-index: 45;
+  max-width: 90%;
+  padding: 7px 13px;
   border-radius: 999px;
-  background: var(--tbc-surface-2);
+  background: var(--tbc-surface-solid);
   color: var(--tbc-text);
   border: 1px solid var(--tbc-border);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-  font-size: 12.5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  font-size: 12px;
   line-height: 1.4;
   text-align: center;
   opacity: 0;
@@ -477,7 +564,7 @@
   transform: translate(-50%, 0);
 }
 
-/* --- 主体视图容器 --- */
+/* --- 主体视图 --- */
 .tbc-body {
   position: relative;
   flex: 1;
@@ -492,8 +579,56 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px;
+  padding: 14px;
   -webkit-overflow-scrolling: touch;
+}
+
+.tbc-continue-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  background: var(--tbc-accent-bg);
+  border: 1px solid var(--tbc-accent);
+  cursor: pointer;
+  transition: opacity 0.16s ease;
+}
+
+.tbc-continue-card:hover {
+  opacity: 0.92;
+}
+
+.tbc-continue-left {
+  min-width: 0;
+  flex: 1;
+}
+
+.tbc-continue-tag {
+  font-size: 11px;
+  color: var(--tbc-accent);
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.tbc-continue-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tbc-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tbc-continue-sub {
+  font-size: 11.5px;
+  color: var(--tbc-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 2px;
 }
 
 .tbc-shelf-toolbar {
@@ -501,31 +636,31 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
   flex-wrap: wrap;
 }
 
 .tbc-shelf-hint {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--tbc-text-muted);
 }
 
 .tbc-book-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 
 .tbc-book-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 13px 14px;
+  gap: 10px;
+  padding: 12px 13px;
   border-radius: 10px;
   background: var(--tbc-surface);
   border: 1px solid var(--tbc-border);
-  transition: border-color 0.16s ease, background-color 0.16s ease;
+  transition: border-color 0.16s ease;
 }
 
 .tbc-book-card:hover {
@@ -541,12 +676,12 @@
 .tbc-book-title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   margin-bottom: 5px;
 }
 
 .tbc-book-title {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--tbc-text);
   overflow: hidden;
@@ -559,7 +694,7 @@
   align-items: center;
   padding: 1px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
@@ -579,20 +714,20 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 12px;
-  font-size: 12px;
+  gap: 4px 10px;
+  font-size: 11.5px;
   color: var(--tbc-text-muted);
 }
 
 .tbc-book-chapter {
-  max-width: 260px;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .tbc-book-bar {
-  margin-top: 8px;
+  margin-top: 7px;
   width: 100%;
   height: 3px;
   border-radius: 99px;
@@ -609,7 +744,7 @@
 .tbc-book-ops {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex-shrink: 0;
 }
 
@@ -625,7 +760,7 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 52px 20px;
+  padding: 44px 18px;
   border-radius: 12px;
   border: 1px dashed var(--tbc-border);
   background: var(--tbc-surface);
@@ -633,35 +768,35 @@
 }
 
 .tbc-empty svg {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   color: var(--tbc-accent);
-  opacity: 0.78;
-  margin-bottom: 12px;
+  opacity: 0.8;
+  margin-bottom: 10px;
 }
 
 .tbc-empty-title {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
   color: var(--tbc-text);
   margin-bottom: 6px;
 }
 
 .tbc-empty-desc {
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.6;
-  max-width: 340px;
-  margin-bottom: 16px;
+  max-width: 320px;
+  margin-bottom: 14px;
 }
 
 .tbc-shelf-footer {
-  margin-top: 18px;
-  padding-top: 12px;
+  margin-top: 16px;
+  padding-top: 10px;
   border-top: 1px solid var(--tbc-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--tbc-text-muted);
 }
 
@@ -678,24 +813,26 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 22px 28px 40px;
+  padding: 18px 22px 36px;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
 
 .tbc-chapter-heading {
-  font-size: calc(var(--tbc-font-size) + 4px);
+  font-size: calc(var(--tbc-font-size) + 3.5px);
+  font-family: var(--tbc-font-family);
   font-weight: 600;
   line-height: 1.45;
   color: var(--tbc-text);
-  margin: 0 0 18px 0;
-  padding-bottom: 10px;
+  margin: 0 0 16px 0;
+  padding-bottom: 9px;
   border-bottom: 1px solid var(--tbc-border);
 }
 
 .tbc-chapter-content {
   font-size: var(--tbc-font-size);
   line-height: var(--tbc-line-height);
+  font-family: var(--tbc-font-family);
   color: var(--tbc-text);
   word-break: break-word;
   user-select: text;
@@ -704,7 +841,7 @@
 
 .tbc-chapter-content p {
   margin: 0 0 0.85em 0;
-  text-indent: 2em;
+  text-indent: var(--tbc-text-indent);
 }
 
 .tbc-chapter-content p:last-child {
@@ -717,9 +854,9 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 60px 20px;
+  padding: 50px 18px;
   color: var(--tbc-text-muted);
-  font-size: 13.5px;
+  font-size: 13px;
   text-align: center;
 }
 
@@ -729,8 +866,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 14px;
-  min-height: 48px;
+  padding: 7px 12px;
+  min-height: 46px;
   background: var(--tbc-surface);
   border-top: 1px solid var(--tbc-border);
   flex-shrink: 0;
@@ -741,13 +878,13 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  height: 32px;
-  padding: 0 12px;
+  height: 30px;
+  padding: 0 10px;
   border-radius: 8px;
   border: 1px solid var(--tbc-border);
   background: var(--tbc-surface-2);
   color: var(--tbc-text);
-  font-size: 12.5px;
+  font-size: 12px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -758,31 +895,41 @@
 }
 
 .tbc-nav-btn:disabled {
-  opacity: 0.38;
+  opacity: 0.36;
   cursor: not-allowed;
 }
 
 .tbc-nav-btn svg {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   pointer-events: none;
 }
 
-.tbc-progress-label {
+.tbc-progress-btn {
+  border: none;
+  background: transparent;
   font-size: 12px;
   color: var(--tbc-text-muted);
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 6px;
 }
 
-/* --- 抽屉 / 弹层（目录 & 设置） --- */
+.tbc-progress-btn:hover {
+  background: var(--tbc-surface-2);
+  color: var(--tbc-text);
+}
+
+/* --- 抽屉 / 弹层（目录 & 外观自定义设置） --- */
 .tbc-drawer-mask {
   position: absolute;
   inset: 0;
   z-index: 20;
-  background: rgba(0, 0, 0, 0.38);
+  background: rgba(0, 0, 0, 0.34);
   display: none;
 }
 
@@ -796,8 +943,10 @@
   bottom: 0;
   left: 0;
   z-index: 25;
-  width: min(320px, 84%);
+  width: min(300px, 84%);
   background: var(--tbc-surface);
+  backdrop-filter: blur(var(--tbc-blur)) saturate(1.2);
+  -webkit-backdrop-filter: blur(var(--tbc-blur)) saturate(1.2);
   border-right: 1px solid var(--tbc-border);
   display: flex;
   flex-direction: column;
@@ -813,11 +962,32 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--tbc-border);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   flex-shrink: 0;
+}
+
+.tbc-toc-search-wrap {
+  padding: 8px 10px 4px;
+  flex-shrink: 0;
+}
+
+.tbc-toc-search {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--tbc-border);
+  background: var(--tbc-surface-2);
+  color: var(--tbc-text);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.tbc-toc-search:focus {
+  border-color: var(--tbc-accent);
 }
 
 .tbc-toc-list {
@@ -832,13 +1002,13 @@
   display: block;
   width: 100%;
   text-align: left;
-  padding: 9px 10px;
+  padding: 8px 10px;
   margin-bottom: 2px;
   border: none;
   border-radius: 7px;
   background: transparent;
   color: var(--tbc-text);
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.4;
   cursor: pointer;
   overflow: hidden;
@@ -856,23 +1026,26 @@
   font-weight: 600;
 }
 
-/* 设置面板 */
+/* 设置面板（含完整外观自定义） */
 .tbc-settings-panel {
   position: absolute;
   top: 8px;
-  right: 10px;
+  right: 8px;
   z-index: 26;
-  width: min(300px, calc(100% - 20px));
+  width: min(320px, calc(100% - 16px));
   max-height: calc(100% - 16px);
   overflow-y: auto;
-  padding: 14px;
+  padding: 13px 14px;
   border-radius: 12px;
   background: var(--tbc-surface);
+  backdrop-filter: blur(var(--tbc-blur)) saturate(1.2);
+  -webkit-backdrop-filter: blur(var(--tbc-blur)) saturate(1.2);
   border: 1px solid var(--tbc-border);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.36);
   display: none;
   flex-direction: column;
-  gap: 13px;
+  gap: 11px;
+  -webkit-overflow-scrolling: touch;
 }
 
 .tbc-settings-panel.tbc-show {
@@ -880,28 +1053,37 @@
   animation: tbc-slide-down 0.16s ease forwards;
 }
 
+.tbc-setting-group-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--tbc-accent);
+  letter-spacing: 0.03em;
+  margin-top: 2px;
+}
+
 .tbc-setting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .tbc-setting-label {
   color: var(--tbc-text-muted);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tbc-stepper {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .tbc-step-btn {
-  width: 30px;
-  height: 28px;
+  width: 28px;
+  height: 26px;
   border-radius: 7px;
   border: 1px solid var(--tbc-border);
   background: var(--tbc-surface-2);
@@ -919,9 +1101,9 @@
 }
 
 .tbc-step-val {
-  min-width: 42px;
+  min-width: 40px;
   text-align: center;
-  font-size: 13px;
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -932,24 +1114,106 @@
   background: var(--tbc-surface-2);
   border: 1px solid var(--tbc-border);
   gap: 2px;
+  flex-wrap: nowrap;
 }
 
 .tbc-seg-btn {
-  padding: 4px 10px;
+  padding: 4px 8px;
   border: none;
   border-radius: 6px;
   background: transparent;
   color: var(--tbc-text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .tbc-seg-btn.tbc-active {
-  background: var(--tbc-surface);
+  background: var(--tbc-surface-solid);
   color: var(--tbc-accent);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.tbc-range-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.tbc-range {
+  width: 116px;
+  accent-color: var(--tbc-accent);
+  cursor: pointer;
+  margin: 0;
+}
+
+.tbc-range-val {
+  min-width: 36px;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--tbc-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.tbc-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tbc-color-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--tbc-text-muted);
+}
+
+.tbc-color-input {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--tbc-border);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.tbc-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--tbc-border);
+  background: var(--tbc-surface-2);
+  cursor: pointer;
+  padding: 2px;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.tbc-switch.tbc-on {
+  background: var(--tbc-accent-bg);
+  border-color: var(--tbc-accent);
+}
+
+.tbc-switch-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--tbc-text-muted);
+  transition: transform 0.16s ease, background-color 0.16s ease;
+}
+
+.tbc-switch.tbc-on .tbc-switch-thumb {
+  transform: translateX(16px);
+  background: var(--tbc-accent);
 }
 
 .tbc-setting-divider {
@@ -957,12 +1221,19 @@
   background: var(--tbc-border);
 }
 
+.tbc-setting-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .tbc-reset-link {
-  align-self: flex-end;
   border: none;
   background: transparent;
   color: var(--tbc-text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   cursor: pointer;
   padding: 2px 4px;
   text-decoration: underline;
@@ -972,7 +1243,40 @@
   color: var(--tbc-text);
 }
 
-/* 视觉隐藏文件选择器（兼容移动端浏览器与 WebView 触发文件选择） */
+/* 浮窗右下角调大小手柄 */
+.tbc-resize-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+  z-index: 30;
+  cursor: nwse-resize;
+  touch-action: none;
+  display: none;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 4px;
+  color: var(--tbc-text-muted);
+  opacity: 0.65;
+}
+
+.tbc-resize-handle:hover {
+  opacity: 1;
+  color: var(--tbc-accent);
+}
+
+.tbc-resize-handle svg {
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+
+#tbc-root.tbc-mode-float .tbc-resize-handle {
+  display: flex;
+}
+
+/* 视觉隐藏文件选择器（兼容移动端浏览器与 WebView） */
 .tbc-file-input {
   position: fixed !important;
   left: -9999px !important;
@@ -985,15 +1289,14 @@
 
 /* 移动端适配 */
 @media (max-width: 640px) {
-  .tbc-modal {
+  #tbc-root.tbc-mode-modal .tbc-modal {
     width: 96vw;
     height: 90dvh;
-    border-radius: 12px;
   }
 
   .tbc-header {
     padding: 8px 10px;
-    min-height: 48px;
+    min-height: 46px;
   }
 
   .tbc-shelf-view {
@@ -1001,14 +1304,14 @@
   }
 
   .tbc-reader-scroll {
-    padding: 16px 16px 34px;
+    padding: 14px 15px 30px;
   }
 
   .tbc-reader-footer {
-    padding: 8px 10px;
+    padding: 7px 9px;
   }
 
   .tbc-book-chapter {
-    max-width: 170px;
+    max-width: 150px;
   }
 }
