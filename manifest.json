@@ -2,7 +2,7 @@
   "display_name": "茶歇角",
   "name": "tea-break-corner",
   "id": "tea-break-corner",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "type": "extension",
   "loading_order": 50,
   "requires": [],
@@ -11,5 +11,5 @@
   "css": "style.css",
   "author": "TeaBreakCorner",
   "homePage": "",
-  "description": "在等待 AI 回复的空档，随时通过顶部状态栏或 QR助手 打开毛玻璃浮窗书架安静阅读；深度适配酒馆美化主题（含随主题模式），支持多端一致、跨设备同步与外观自定义。"
+  "description": "在等待 AI 回复的空档，随时通过顶部状态栏或 QR助手 打开毛玻璃浮窗书架安静阅读；支持随主题/多套预设、独立外观自定义窗口上传本地书架背景图及阅读统一背景、跨设备同步与轻提醒。"
 }
