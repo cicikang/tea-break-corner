@@ -3,7 +3,7 @@
 
   const PLUGIN_ID = 'tea-break-corner';
   const PLUGIN_NAME = '茶歇角';
-  const PLUGIN_VERSION = '1.1.8';
+  const PLUGIN_VERSION = '1.1.9';
   const STORAGE_KEY = 'tbc_state_v1';
   const IDB_NAME = 'tbc_novel_cache_v1';
   const IDB_STORE = 'novels';
@@ -16,6 +16,11 @@
   const EXT_PANEL_ID = 'tbc-ext-settings-panel';
 
   const CHANGELOG = [
+    {
+      version: '1.1.9',
+      date: '2026-12-11',
+      notes: '修复手机端打开独立「外观与背景自定义」窗口时顶出屏幕上方只显示下半部分的问题：改为基于可视视口像素级定位与限高，确保标题栏与关闭按钮始终完整可见。',
+    },
     {
       version: '1.1.8',
       date: '2026-12-11',
@@ -1225,6 +1230,28 @@
     }
   }
 
+  function applyCustomDialogGeometry() {
+    const dialog = document.getElementById('tbc-custom-dialog');
+    if (!dialog) return;
+    const { vw, vh } = getViewportSize();
+    const offsetTop = Math.round((window.visualViewport && window.visualViewport.offsetTop) || 0);
+    const offsetLeft = Math.round((window.visualViewport && window.visualViewport.offsetLeft) || 0);
+    const isMobile = vw <= 768;
+
+    const w = isMobile ? Math.max(280, vw - 16) : Math.min(440, Math.max(320, vw - 32));
+    const maxH = isMobile ? Math.max(280, vh - 24) : Math.min(720, Math.max(360, vh - 40));
+    const left = offsetLeft + Math.max(8, Math.round((vw - w) / 2));
+
+    dialog.style.width = w + 'px';
+    dialog.style.maxHeight = maxH + 'px';
+    dialog.style.left = left + 'px';
+
+    // 先贴近顶部安全位置，再按实际渲染高度在可视区域内居中且绝不小于安全顶边距
+    const actualH = Math.min(maxH, dialog.offsetHeight || maxH);
+    const top = offsetTop + Math.max(12, Math.round((vh - actualH) / 2));
+    dialog.style.top = top + 'px';
+  }
+
   // =========================================================================
   // 7. DOM 挂载：弹窗根容器 + 顶部栏与 QR助手 双入口 + 斜杠命令
   // =========================================================================
@@ -1662,14 +1689,21 @@
     resizeHandle.addEventListener('pointerup', endResize);
     resizeHandle.addEventListener('pointercancel', endResize);
 
-    window.addEventListener('resize', () => {
-      if (runtime.isOpen && state.windowMode === 'float') {
+    const onViewportChange = () => {
+      if (runtime.isOpen) {
         applyWindowGeometry();
+      }
+      if (runtime.customWinOpen) {
+        applyCustomDialogGeometry();
       }
       if (runtime.isOpen && runtime.view === 'reader' && state.readMode === 'page') {
         schedulePagedRelayout();
       }
-    });
+    };
+    window.addEventListener('resize', onViewportChange);
+    if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+      window.visualViewport.addEventListener('resize', onViewportChange);
+    }
   }
 
   // =========================================================================
@@ -2537,6 +2571,8 @@
     }
     renderCustomWindow();
     overlay.classList.add('tbc-show');
+    applyCustomDialogGeometry();
+    requestAnimationFrame(() => applyCustomDialogGeometry());
     ensureBgImageLoaded();
   }
 

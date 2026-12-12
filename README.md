@@ -1,4 +1,4 @@
-# 茶歇角 (tea-break-corner) v1.1.8
+# 茶歇角 (tea-break-corner) v1.1.9
 
 在等待酒馆 (SillyTavern) AI 回复的空档，随时通过顶部状态栏或 QR助手 打开毛玻璃浮窗书架安静阅读。
 
