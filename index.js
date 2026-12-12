@@ -3,7 +3,7 @@
 
   const PLUGIN_ID = 'tea-break-corner';
   const PLUGIN_NAME = '茶歇角';
-  const PLUGIN_VERSION = '1.1.6';
+  const PLUGIN_VERSION = '1.1.7';
   const STORAGE_KEY = 'tbc_state_v1';
   const IDB_NAME = 'tbc_novel_cache_v1';
   const IDB_STORE = 'novels';
@@ -16,6 +16,11 @@
   const EXT_PANEL_ID = 'tbc-ext-settings-panel';
 
   const CHANGELOG = [
+    {
+      version: '1.1.7',
+      date: '2026-12-11',
+      notes: '修复手机端居中大窗模式顶出屏幕上方导致无法操作顶栏设置的问题；增大手机端悬浮窗默认尺寸（宽 94%、高 82%）并取消跨设备继承电脑端浮窗坐标，避免手机浮窗过小。',
+    },
     {
       version: '1.1.6',
       date: '2026-12-11',
@@ -766,8 +771,8 @@
       lineHeight: prefSrc.lineHeight,
       fontFamily: prefSrc.fontFamily,
       textIndent: prefSrc.textIndent,
-      // 浮窗坐标优先使用本设备，避免电脑坐标跑到手机屏幕外
-      floatRect: local.floatRect || remote.floatRect || null,
+      // 浮窗尺寸与坐标仅保留本设备，不从另一台设备继承，避免电脑端尺寸导致手机浮窗过小或错位
+      floatRect: local.floatRect || null,
       prefsUpdatedAt: Math.max(remote.prefsUpdatedAt, local.prefsUpdatedAt),
       books: books,
       deletedBooks: deletedBooks,
@@ -1158,23 +1163,28 @@
     return 52;
   }
 
+  function getViewportSize() {
+    const vw = Math.round((window.visualViewport && window.visualViewport.width) || window.innerWidth || document.documentElement.clientWidth || 1024);
+    const vh = Math.round((window.visualViewport && window.visualViewport.height) || window.innerHeight || document.documentElement.clientHeight || 768);
+    return { vw, vh };
+  }
+
   function getDefaultFloatRect() {
-    const vw = window.innerWidth || 1024;
-    const vh = window.innerHeight || 768;
+    const { vw, vh } = getViewportSize();
     const topSafe = getTopBarBottomOffset();
     const isMobile = vw <= 768;
-    const w = isMobile ? Math.round(vw * 0.92) : clamp(Math.round(vw * 0.36), 380, 520);
-    const h = isMobile ? Math.round((vh - topSafe) * 0.68) : clamp(Math.round((vh - topSafe) * 0.76), 460, 680);
+    const w = isMobile ? Math.round(vw * 0.94) : clamp(Math.round(vw * 0.36), 380, 520);
+    const h = isMobile ? Math.round((vh - topSafe) * 0.82) : clamp(Math.round((vh - topSafe) * 0.76), 460, 680);
     const x = isMobile ? Math.round((vw - w) / 2) : Math.max(16, vw - w - 24);
     const y = isMobile ? topSafe : clamp(Math.round((vh - h) / 2), topSafe, Math.max(topSafe, vh - h - 18));
     return { x, y, w, h };
   }
 
   function clampFloatRect(rect) {
-    const vw = window.innerWidth || 1024;
-    const vh = window.innerHeight || 768;
-    const minW = Math.min(300, Math.max(240, vw - 16));
-    const minH = Math.min(320, Math.max(240, vh - 80));
+    const { vw, vh } = getViewportSize();
+    const isMobile = vw <= 768;
+    const minW = isMobile ? Math.min(320, Math.max(260, Math.round(vw * 0.8))) : Math.min(300, Math.max(240, vw - 16));
+    const minH = isMobile ? Math.min(420, Math.max(300, Math.round(vh * 0.56))) : Math.min(320, Math.max(240, vh - 80));
     const maxW = Math.max(minW, vw - 12);
     const maxH = Math.max(minH, vh - 20);
 
