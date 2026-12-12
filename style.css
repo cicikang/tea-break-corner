@@ -1,5 +1,5 @@
 /* ==========================================================================
-   茶歇角 (tea-break-corner) v1.1.7
+   茶歇角 (tea-break-corner) v1.1.8
    浮窗模式 + 毛玻璃材质 + 外观深度自定义 + 顶部栏与 QR助手 双入口
    全部样式使用 tbc- 前缀隔离，不污染酒馆原生样式
    ========================================================================== */
@@ -213,12 +213,13 @@
   left: 0 !important;
   right: 0 !important;
   bottom: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  padding: max(12px, env(safe-area-inset-top, 0px)) 8px max(12px, env(safe-area-inset-bottom, 0px)) 8px !important;
+  padding: 10px 6px !important;
   overflow: hidden !important;
 }
 
@@ -226,11 +227,10 @@
   position: relative !important;
   left: auto !important;
   top: auto !important;
-  margin: auto !important;
-  width: min(760px, 100%) !important;
-  height: min(840px, 100%) !important;
-  max-width: 100% !important;
-  max-height: 100% !important;
+  margin: 0 !important;
+  max-width: 96vw !important;
+  max-height: 94vh !important;
+  max-height: 94dvh !important;
 }
 
 /* 浮窗模式下根容器不拦截底层点击，允许边看书边点酒馆聊天 */
@@ -1808,14 +1808,13 @@
 /* 移动端适配（对齐常见 768px 断点，保证手机与电脑风格一致） */
 @media (max-width: 768px) {
   #tbc-root.tbc-mode-modal.tbc-open {
-    padding: max(10px, env(safe-area-inset-top, 0px)) 6px max(10px, env(safe-area-inset-bottom, 0px)) 6px !important;
+    padding: 8px 6px !important;
   }
 
   #tbc-root.tbc-mode-modal .tbc-modal {
-    width: 100% !important;
-    height: 100% !important;
-    max-width: 100% !important;
-    max-height: 100% !important;
+    max-width: 96vw !important;
+    max-height: 92vh !important;
+    max-height: 92dvh !important;
   }
 
   .tbc-header {

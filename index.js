@@ -3,7 +3,7 @@
 
   const PLUGIN_ID = 'tea-break-corner';
   const PLUGIN_NAME = '茶歇角';
-  const PLUGIN_VERSION = '1.1.7';
+  const PLUGIN_VERSION = '1.1.8';
   const STORAGE_KEY = 'tbc_state_v1';
   const IDB_NAME = 'tbc_novel_cache_v1';
   const IDB_STORE = 'novels';
@@ -16,6 +16,11 @@
   const EXT_PANEL_ID = 'tbc-ext-settings-panel';
 
   const CHANGELOG = [
+    {
+      version: '1.1.8',
+      date: '2026-12-11',
+      notes: '加固手机端打开弹窗的容错与兼容：openModal 增加根容器自动补挂、分步异常兜底与显式 display 切换，居中大窗改为按当前可视尺寸直接计算像素宽高，彻底解决手机端点击入口无反应或高度异常问题。',
+    },
     {
       version: '1.1.7',
       date: '2026-12-11',
@@ -1199,6 +1204,9 @@
     const modal = document.getElementById('tbc-modal');
     if (!modal) return;
 
+    const { vw, vh } = getViewportSize();
+    const isMobile = vw <= 768;
+
     if (state.windowMode === 'float') {
       const base = state.floatRect || getDefaultFloatRect();
       const rect = clampFloatRect(base);
@@ -1208,10 +1216,12 @@
       modal.style.width = rect.w + 'px';
       modal.style.height = runtime.collapsed ? 'auto' : (rect.h + 'px');
     } else {
+      const mw = isMobile ? Math.max(280, vw - 12) : Math.min(760, Math.max(320, vw - 32));
+      const mh = isMobile ? Math.max(320, vh - 24) : Math.min(840, Math.max(360, Math.round(vh * 0.88)));
       modal.style.left = '';
       modal.style.top = '';
-      modal.style.width = '';
-      modal.style.height = '';
+      modal.style.width = mw + 'px';
+      modal.style.height = mh + 'px';
     }
   }
 
@@ -2638,37 +2648,58 @@
   }
 
   function openModal() {
-    loadAndMergeState();
-    runtime.collapsed = false;
-    applyAppearanceVars();
-    syncExtSettingsUI();
+    try {
+      if (!document.getElementById(ROOT_ID)) {
+        mountModalRoot();
+      }
+    } catch (e) {
+      console.warn('[' + PLUGIN_NAME + '] remount root failed:', e);
+    }
 
     const root = document.getElementById(ROOT_ID);
     if (!root) return;
 
+    let openErr = null;
+    try { loadAndMergeState(); } catch (e) { openErr = e; }
+    runtime.collapsed = false;
+    try { applyAppearanceVars(); } catch (e) { openErr = openErr || e; }
+    try { syncExtSettingsUI(); } catch (e) {}
+
     runtime.isOpen = true;
     runtime.replyReady = false;
-    closeOverlays();
-    closeCustomWindow();
-    updateReplyBannerUI();
-    root.classList.add('tbc-open');
-    applyWindowGeometry();
-    syncTopbarActiveState();
-    ensureBgImageLoaded();
+    try { closeOverlays(); } catch (e) {}
+    try { closeCustomWindow(); } catch (e) {}
+    try { updateReplyBannerUI(); } catch (e) {}
 
-    if (runtime.view === 'reader' && state.books.some((b) => b.id === runtime.currentBookId)) {
-      updateBackgroundLayerUI();
-      renderHeader();
-    } else {
-      runtime.view = 'shelf';
-      renderShelfView();
+    root.classList.add('tbc-open');
+    root.style.display = state.windowMode === 'modal' ? 'flex' : 'block';
+
+    try { applyWindowGeometry(); } catch (e) { openErr = openErr || e; }
+    try { syncTopbarActiveState(); } catch (e) {}
+    try { ensureBgImageLoaded(); } catch (e) {}
+
+    try {
+      if (runtime.view === 'reader' && state.books.some((b) => b.id === runtime.currentBookId)) {
+        updateBackgroundLayerUI();
+        renderHeader();
+      } else {
+        runtime.view = 'shelf';
+        renderShelfView();
+      }
+    } catch (e) {
+      openErr = openErr || e;
+    }
+
+    if (openErr) {
+      console.warn('[' + PLUGIN_NAME + '] openModal recovered from error:', openErr);
+      showToast('已打开（检测到异常：' + String(openErr.message || openErr) + '）', 3600);
     }
   }
 
   function closeModal() {
     if (!runtime.isOpen) return;
     if (runtime.view === 'reader') {
-      saveCurrentScrollProgress(true);
+      try { saveCurrentScrollProgress(true); } catch (e) {}
     }
     closeOverlays();
     closeCustomWindow();
@@ -2680,6 +2711,7 @@
     if (root) {
       root.classList.remove('tbc-open');
       root.classList.remove('tbc-collapsed');
+      root.style.display = '';
     }
     syncTopbarActiveState();
   }
@@ -2703,6 +2735,10 @@
     runtime.collapsed = false;
     state.prefsUpdatedAt = Date.now();
     applyAppearanceVars();
+    const rootEl = document.getElementById(ROOT_ID);
+    if (rootEl && runtime.isOpen) {
+      rootEl.style.display = state.windowMode === 'modal' ? 'flex' : 'block';
+    }
     syncExtSettingsUI();
     renderHeader();
     if (runtime.settingsOpen) renderSettingsPanel();
