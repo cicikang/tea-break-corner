@@ -3,7 +3,7 @@
 
   const PLUGIN_ID = 'tea-break-corner';
   const PLUGIN_NAME = '茶歇角';
-  const PLUGIN_VERSION = '1.1.10';
+  const PLUGIN_VERSION = '1.1.11';
   const STORAGE_KEY = 'tbc_state_v1';
   const IDB_NAME = 'tbc_novel_cache_v1';
   const IDB_STORE = 'novels';
@@ -16,6 +16,11 @@
   const EXT_PANEL_ID = 'tbc-ext-settings-panel';
 
   const CHANGELOG = [
+    {
+      version: '1.1.11',
+      date: '2026-12-13',
+      notes: '修复阅读底栏下方多露出一截自定义背景图的问题：统一书架与阅读视图容器与背景图层的四边贴合定位（inset: 0），锁紧翻页底栏外边距使其在浮窗与居中大窗模式下均紧贴窗口最底边。',
+    },
     {
       version: '1.1.10',
       date: '2026-12-13',
