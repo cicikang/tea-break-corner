@@ -1,5 +1,5 @@
 /* ==========================================================================
-   茶歇角 (tea-break-corner) v1.1.9
+   茶歇角 (tea-break-corner) v1.1.10
    浮窗模式 + 毛玻璃材质 + 外观深度自定义 + 顶部栏与 QR助手 双入口
    全部样式使用 tbc- 前缀隔离，不污染酒馆原生样式
    ========================================================================== */
@@ -246,7 +246,7 @@
   pointer-events: auto;
   position: fixed;
   margin: 0;
-  animation: tbc-float-in 0.18s ease forwards;
+  animation: tbc-float-in 0.18s ease;
 }
 
 #tbc-root.tbc-mode-float.tbc-collapsed .tbc-modal {
@@ -279,6 +279,7 @@
 .tbc-modal {
   position: relative;
   z-index: 1;
+  isolation: isolate;
   width: min(760px, 94vw);
   height: min(86vh, 840px);
   max-height: 94dvh;
@@ -293,14 +294,17 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: tbc-pop-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  animation: tbc-pop-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 #tbc-root[data-glass="off"] .tbc-modal,
 #tbc-root[data-glass="off"] .tbc-settings-panel,
-#tbc-root[data-glass="off"] .tbc-toc-drawer {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+#tbc-root[data-glass="off"] .tbc-toc-drawer,
+#tbc-root.tbc-interacting .tbc-modal,
+#tbc-root.tbc-interacting .tbc-settings-panel,
+#tbc-root.tbc-interacting .tbc-toc-drawer {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 @keyframes tbc-fade-in {
@@ -592,7 +596,7 @@
 /* --- 主体视图 --- */
 .tbc-body {
   position: relative;
-  flex: 1;
+  flex: 1 1 0%;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -640,14 +644,11 @@
 
 .tbc-body.tbc-has-bg .tbc-book-card,
 .tbc-body.tbc-has-bg .tbc-empty {
-  background: rgba(var(--tbc-surface-rgb), 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(var(--tbc-surface-rgb), 0.80);
 }
 
 .tbc-body.tbc-has-bg .tbc-continue-card {
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(var(--tbc-surface-rgb), 0.78);
 }
 
 /* --- 书架视图 --- */
@@ -879,10 +880,11 @@
 /* --- 阅读视图 --- */
 .tbc-reader-view {
   position: relative;
-  flex: 1;
+  flex: 1 1 0%;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .tbc-reader-scroll {
@@ -1047,6 +1049,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin: 0;
   padding: 7px 12px;
   min-height: 46px;
   background: var(--tbc-surface);

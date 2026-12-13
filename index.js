@@ -3,7 +3,7 @@
 
   const PLUGIN_ID = 'tea-break-corner';
   const PLUGIN_NAME = '茶歇角';
-  const PLUGIN_VERSION = '1.1.9';
+  const PLUGIN_VERSION = '1.1.10';
   const STORAGE_KEY = 'tbc_state_v1';
   const IDB_NAME = 'tbc_novel_cache_v1';
   const IDB_STORE = 'novels';
@@ -16,6 +16,11 @@
   const EXT_PANEL_ID = 'tbc-ext-settings-panel';
 
   const CHANGELOG = [
+    {
+      version: '1.1.10',
+      date: '2026-12-13',
+      notes: '流畅度深度优化与手机底部露边修复：上下滑动、左右翻页及拖动浮窗瞬间自动临时减载毛玻璃并在停顿后平滑恢复；移除书架卡片嵌套模糊；浮窗拖动改用 GPU translate3d 硬件加速；上下连读滚动增加 rAF 节流与进度变更去重落盘；背景图改用 Blob URL 渲染；修复手机端底部圆角边缘露边缝隙。',
+    },
     {
       version: '1.1.9',
       date: '2026-12-11',
@@ -158,6 +163,7 @@
     settingsOpen: false,
     customWinOpen: false,
     bgImageUrl: '',
+    bgObjectUrl: '',
     bgImageLoadedId: '',
     bgImageLoading: false,
     aiGenerating: false,
@@ -165,6 +171,9 @@
     lastReplyNoticeAt: 0,
     toastTimer: null,
     scrollSaveTimer: null,
+    scrollAppendRafPending: false,
+    lastSavedProgressKey: '',
+    interactingTimer: null,
     loadedChapters: [],
     scrollTrimming: false,
     pageIdx: 0,
@@ -1122,8 +1131,65 @@
     bodyEl.classList.toggle('tbc-has-bg', shouldShow);
   }
 
+  function revokeBgObjectUrl() {
+    if (runtime.bgObjectUrl) {
+      try { URL.revokeObjectURL(runtime.bgObjectUrl); } catch (e) {}
+      runtime.bgObjectUrl = '';
+    }
+  }
+
+  function dataUrlToRenderUrl(dataUrl) {
+    if (!dataUrl) return '';
+    try {
+      if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined') {
+        const parts = splitDataUrl(dataUrl);
+        if (parts.base64) {
+          const binStr = atob(parts.base64);
+          const len = binStr.length;
+          const bytes = new Uint8Array(len);
+          for (let i = 0; i < len; i++) {
+            bytes[i] = binStr.charCodeAt(i);
+          }
+          const blob = new Blob([bytes], { type: parts.mime || 'image/png' });
+          const objUrl = URL.createObjectURL(blob);
+          revokeBgObjectUrl();
+          runtime.bgObjectUrl = objUrl;
+          return objUrl;
+        }
+      }
+    } catch (e) {
+      console.warn('[' + PLUGIN_NAME + '] dataUrlToRenderUrl fallback to dataUrl:', e);
+    }
+    return dataUrl;
+  }
+
+  function beginInteraction() {
+    if (runtime.interactingTimer) {
+      clearTimeout(runtime.interactingTimer);
+      runtime.interactingTimer = null;
+    }
+    const root = document.getElementById(ROOT_ID);
+    if (root && !root.classList.contains('tbc-interacting')) {
+      root.classList.add('tbc-interacting');
+    }
+  }
+
+  function endInteractionSoon(delayMs) {
+    if (runtime.interactingTimer) {
+      clearTimeout(runtime.interactingTimer);
+    }
+    runtime.interactingTimer = setTimeout(() => {
+      runtime.interactingTimer = null;
+      const root = document.getElementById(ROOT_ID);
+      if (root) {
+        root.classList.remove('tbc-interacting');
+      }
+    }, delayMs || 240);
+  }
+
   async function ensureBgImageLoaded() {
     if (!state.bgImageId) {
+      revokeBgObjectUrl();
       runtime.bgImageUrl = '';
       runtime.bgImageLoadedId = '';
       updateBackgroundLayerUI();
@@ -1148,8 +1214,14 @@
         }
       }
       if (state.bgImageId === targetId) {
-        runtime.bgImageUrl = dataUrl || '';
-        runtime.bgImageLoadedId = dataUrl ? targetId : '';
+        if (dataUrl) {
+          runtime.bgImageUrl = dataUrlToRenderUrl(dataUrl);
+          runtime.bgImageLoadedId = targetId;
+        } else {
+          revokeBgObjectUrl();
+          runtime.bgImageUrl = '';
+          runtime.bgImageLoadedId = '';
+        }
         updateBackgroundLayerUI();
         if (runtime.customWinOpen) renderCustomWindow();
       }
@@ -1179,29 +1251,34 @@
     return { vw, vh };
   }
 
+  function evenFloor(v) {
+    const n = Math.floor(Number(v) || 0);
+    return n - (n % 2);
+  }
+
   function getDefaultFloatRect() {
     const { vw, vh } = getViewportSize();
-    const topSafe = getTopBarBottomOffset();
+    const topSafe = evenFloor(getTopBarBottomOffset());
     const isMobile = vw <= 768;
-    const w = isMobile ? Math.round(vw * 0.94) : clamp(Math.round(vw * 0.36), 380, 520);
-    const h = isMobile ? Math.round((vh - topSafe) * 0.82) : clamp(Math.round((vh - topSafe) * 0.76), 460, 680);
-    const x = isMobile ? Math.round((vw - w) / 2) : Math.max(16, vw - w - 24);
-    const y = isMobile ? topSafe : clamp(Math.round((vh - h) / 2), topSafe, Math.max(topSafe, vh - h - 18));
+    const w = evenFloor(isMobile ? vw * 0.94 : clamp(vw * 0.36, 380, 520));
+    const h = evenFloor(isMobile ? (vh - topSafe) * 0.82 : clamp((vh - topSafe) * 0.76, 460, 680));
+    const x = evenFloor(isMobile ? (vw - w) / 2 : Math.max(16, vw - w - 24));
+    const y = evenFloor(isMobile ? topSafe : clamp((vh - h) / 2, topSafe, Math.max(topSafe, vh - h - 18)));
     return { x, y, w, h };
   }
 
   function clampFloatRect(rect) {
     const { vw, vh } = getViewportSize();
     const isMobile = vw <= 768;
-    const minW = isMobile ? Math.min(320, Math.max(260, Math.round(vw * 0.8))) : Math.min(300, Math.max(240, vw - 16));
-    const minH = isMobile ? Math.min(420, Math.max(300, Math.round(vh * 0.56))) : Math.min(320, Math.max(240, vh - 80));
-    const maxW = Math.max(minW, vw - 12);
-    const maxH = Math.max(minH, vh - 20);
+    const minW = evenFloor(isMobile ? Math.min(320, Math.max(260, vw * 0.8)) : Math.min(300, Math.max(240, vw - 16)));
+    const minH = evenFloor(isMobile ? Math.min(420, Math.max(300, vh * 0.56)) : Math.min(320, Math.max(240, vh - 80)));
+    const maxW = evenFloor(Math.max(minW, vw - 12));
+    const maxH = evenFloor(Math.max(minH, vh - 20));
 
-    const w = clamp(Math.round(rect.w), minW, maxW);
-    const h = clamp(Math.round(rect.h), minH, maxH);
-    const x = clamp(Math.round(rect.x), 6, Math.max(6, vw - w - 6));
-    const y = clamp(Math.round(rect.y), 6, Math.max(6, vh - (runtime.collapsed ? 56 : h) - 6));
+    const w = evenFloor(clamp(rect.w, minW, maxW));
+    const h = evenFloor(clamp(rect.h, minH, maxH));
+    const x = evenFloor(clamp(rect.x, 6, Math.max(6, vw - w - 6)));
+    const y = evenFloor(clamp(rect.y, 6, Math.max(6, vh - (runtime.collapsed ? 56 : h) - 6)));
     return { x, y, w, h };
   }
 
@@ -1212,6 +1289,9 @@
     const { vw, vh } = getViewportSize();
     const isMobile = vw <= 768;
 
+    modal.style.transform = '';
+    modal.style.willChange = '';
+
     if (state.windowMode === 'float') {
       const base = state.floatRect || getDefaultFloatRect();
       const rect = clampFloatRect(base);
@@ -1221,8 +1301,8 @@
       modal.style.width = rect.w + 'px';
       modal.style.height = runtime.collapsed ? 'auto' : (rect.h + 'px');
     } else {
-      const mw = isMobile ? Math.max(280, vw - 12) : Math.min(760, Math.max(320, vw - 32));
-      const mh = isMobile ? Math.max(320, vh - 24) : Math.min(840, Math.max(360, Math.round(vh * 0.88)));
+      const mw = evenFloor(isMobile ? Math.max(280, vw - 12) : Math.min(760, Math.max(320, vw - 32)));
+      const mh = evenFloor(isMobile ? Math.max(320, vh - 24) : Math.min(840, Math.max(360, vh * 0.88)));
       modal.style.left = '';
       modal.style.top = '';
       modal.style.width = mw + 'px';
@@ -1604,8 +1684,10 @@
         pointerId: e.pointerId,
         startX: e.clientX,
         startY: e.clientY,
-        origX: rect.left,
-        origY: rect.top,
+        origX: Math.round(rect.left),
+        origY: Math.round(rect.top),
+        lastX: Math.round(rect.left),
+        lastY: Math.round(rect.top),
         moved: false,
       };
       header.classList.add('tbc-dragging');
@@ -1613,32 +1695,54 @@
     });
 
     header.addEventListener('pointermove', (e) => {
-      if (!runtime.dragState || runtime.dragState.pointerId !== e.pointerId) return;
-      const dx = e.clientX - runtime.dragState.startX;
-      const dy = e.clientY - runtime.dragState.startY;
-      if (!runtime.dragState.moved && Math.hypot(dx, dy) <= 4) return;
-      runtime.dragState.moved = true;
+      const ds = runtime.dragState;
+      if (!ds || ds.pointerId !== e.pointerId) return;
+      const dx = e.clientX - ds.startX;
+      const dy = e.clientY - ds.startY;
+      if (!ds.moved && Math.hypot(dx, dy) <= 4) return;
+      if (!ds.moved) {
+        ds.moved = true;
+        beginInteraction();
+        modal.style.willChange = 'transform';
+      }
 
       const base = state.floatRect || getDefaultFloatRect();
       const next = clampFloatRect({
-        x: runtime.dragState.origX + dx,
-        y: runtime.dragState.origY + dy,
+        x: ds.origX + dx,
+        y: ds.origY + dy,
         w: base.w,
         h: base.h,
       });
-      state.floatRect = next;
-      modal.style.left = next.x + 'px';
-      modal.style.top = next.y + 'px';
+      ds.lastX = next.x;
+      ds.lastY = next.y;
+      const tx = next.x - ds.origX;
+      const ty = next.y - ds.origY;
+      modal.style.transform = 'translate3d(' + tx + 'px, ' + ty + 'px, 0)';
     });
 
     const endDrag = (e) => {
-      if (!runtime.dragState) return;
-      if (e && e.pointerId !== undefined && runtime.dragState.pointerId !== e.pointerId) return;
-      const moved = runtime.dragState.moved;
+      const ds = runtime.dragState;
+      if (!ds) return;
+      if (e && e.pointerId !== undefined && ds.pointerId !== e.pointerId) return;
+      const moved = ds.moved;
+      const finalX = ds.lastX;
+      const finalY = ds.lastY;
       runtime.dragState = null;
       header.classList.remove('tbc-dragging');
       try { if (e && e.pointerId !== undefined) header.releasePointerCapture(e.pointerId); } catch (err) {}
       if (moved) {
+        const base = state.floatRect || getDefaultFloatRect();
+        state.floatRect = clampFloatRect({
+          x: finalX,
+          y: finalY,
+          w: base.w,
+          h: base.h,
+        });
+        modal.style.transform = '';
+        modal.style.willChange = '';
+        modal.style.left = state.floatRect.x + 'px';
+        modal.style.top = state.floatRect.y + 'px';
+        endInteractionSoon(180);
         persistState(false);
       }
     };
@@ -1655,11 +1759,12 @@
         pointerId: e.pointerId,
         startX: e.clientX,
         startY: e.clientY,
-        origX: rect.left,
-        origY: rect.top,
-        origW: rect.width,
-        origH: rect.height,
+        origX: Math.round(rect.left),
+        origY: Math.round(rect.top),
+        origW: Math.round(rect.width),
+        origH: Math.round(rect.height),
       };
+      beginInteraction();
       try { resizeHandle.setPointerCapture(e.pointerId); } catch (err) {}
     });
 
@@ -1683,6 +1788,7 @@
       if (e && e.pointerId !== undefined && runtime.resizeState.pointerId !== e.pointerId) return;
       runtime.resizeState = null;
       try { if (e && e.pointerId !== undefined) resizeHandle.releasePointerCapture(e.pointerId); } catch (err) {}
+      endInteractionSoon(180);
       schedulePagedRelayout();
       persistState(false);
     };
@@ -2391,6 +2497,10 @@
       return;
     }
 
+    if (animate) {
+      beginInteraction();
+      endInteractionSoon(240);
+    }
     runtime.pageIdx = nextPageIdx;
     track.classList.toggle('tbc-page-anim', Boolean(animate));
     track.style.transform = 'translate3d(' + (-nextPageIdx * runtime.pageStep) + 'px, 0, 0)';
@@ -2474,7 +2584,12 @@
     if (state.readMode === 'page') {
       const idx = clamp(Number(book.chapterIndex) || 0, 0, Math.max(0, runtime.chapters.length - 1));
       const ratio = runtime.pageCount > 1 ? (runtime.pageIdx / (runtime.pageCount - 1)) : 1;
-      book.scrollRatio = Number(ratio.toFixed(4));
+      const fixedRatio = Number(ratio.toFixed(4));
+      const key = book.id + ':' + idx + ':' + fixedRatio.toFixed(3);
+      if (!immediate && runtime.lastSavedProgressKey === key) return;
+      runtime.lastSavedProgressKey = key;
+
+      book.scrollRatio = fixedRatio;
       book.percent = calcBookPercent(idx, ratio);
       book.lastReadAt = Date.now();
       book.updatedAt = Date.now();
@@ -2500,13 +2615,17 @@
     const secTop = activeSec.offsetTop;
     const secScrollable = Math.max(1, activeSec.offsetHeight - scrollEl.clientHeight * 0.45);
     const ratio = clamp((scrollEl.scrollTop - secTop) / secScrollable, 0, 1);
-    const pct = calcBookPercent(activeIdx, ratio);
+    const fixedRatio = Number(ratio.toFixed(4));
+    const key = book.id + ':' + activeIdx + ':' + fixedRatio.toFixed(3);
+    if (!immediate && runtime.lastSavedProgressKey === key) return;
+    runtime.lastSavedProgressKey = key;
 
+    const pct = calcBookPercent(activeIdx, ratio);
     const ch = runtime.chapters[activeIdx];
     const chapterChanged = book.chapterIndex !== activeIdx;
     book.chapterIndex = activeIdx;
     if (ch) book.chapterTitle = ch.title;
-    book.scrollRatio = Number(ratio.toFixed(4));
+    book.scrollRatio = fixedRatio;
     book.percent = pct;
     book.lastReadAt = Date.now();
     book.updatedAt = Date.now();
@@ -2613,7 +2732,7 @@
       state.bgImageFileName = safeName;
       state.bgImageServerPath = uploadRes.ok ? uploadRes.path : '';
       state.bgImageUpdatedAt = Date.now();
-      runtime.bgImageUrl = processed.dataUrl;
+      runtime.bgImageUrl = dataUrlToRenderUrl(processed.dataUrl);
       runtime.bgImageLoadedId = bgId;
 
       persistState(true);
@@ -2669,6 +2788,7 @@
     state.bgImageFileName = '';
     state.bgImageServerPath = '';
     state.bgImageUpdatedAt = Date.now();
+    revokeBgObjectUrl();
     runtime.bgImageUrl = '';
     runtime.bgImageLoadedId = '';
 
@@ -3415,13 +3535,19 @@
     const scrollEl = document.getElementById('tbc-reader-scroll');
     if (scrollEl) {
       scrollEl.addEventListener('scroll', () => {
-        if (state.readMode === 'scroll') {
-          maybeAppendNextChapterInScroll();
+        beginInteraction();
+        endInteractionSoon(240);
+        if (state.readMode === 'scroll' && !runtime.scrollAppendRafPending) {
+          runtime.scrollAppendRafPending = true;
+          requestAnimationFrame(() => {
+            runtime.scrollAppendRafPending = false;
+            maybeAppendNextChapterInScroll();
+          });
         }
         if (runtime.scrollSaveTimer) clearTimeout(runtime.scrollSaveTimer);
         runtime.scrollSaveTimer = setTimeout(() => {
           saveCurrentScrollProgress(false);
-        }, 380);
+        }, 420);
       }, { passive: true });
 
       // 左右分页模式：滚轮翻页（节流防连跳）
@@ -3473,6 +3599,7 @@
             return;
           }
           sw.dragging = true;
+          beginInteraction();
         }
         if (sw.dragging) {
           const track = document.getElementById('tbc-page-track');
@@ -3526,6 +3653,7 @@
       scrollEl.addEventListener('pointercancel', () => {
         if (runtime.pageSwipe && runtime.pageSwipe.dragging) {
           goToPage(runtime.pageIdx, true);
+          endInteractionSoon(220);
         }
         runtime.pageSwipe = null;
       });
