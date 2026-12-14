@@ -1,5 +1,5 @@
 /* ==========================================================================
-   茶歇角 (tea-break-corner) v1.1.11
+   茶歇角 (tea-break-corner) v1.1.12
    浮窗模式 + 毛玻璃材质 + 外观深度自定义 + 顶部栏与 QR助手 双入口
    全部样式使用 tbc- 前缀隔离，不污染酒馆原生样式
    ========================================================================== */
@@ -895,6 +895,7 @@
 }
 
 #tbc-root .tbc-reader-scroll {
+  position: relative;
   flex: 1 1 0% !important;
   min-height: 0 !important;
   margin: 0 !important;
@@ -902,6 +903,8 @@
   padding: 18px 22px 44px;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  transform: translateZ(0);
+  contain: layout style;
 }
 
 /* 上下无缝连读：章节块、分隔线、加载上一章与全书末尾提示 */
@@ -933,6 +936,11 @@
 
 .tbc-chapter-section {
   position: relative;
+}
+
+.tbc-reader-view:not(.tbc-mode-page) .tbc-chapter-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 600px;
 }
 
 .tbc-chapter-sep {
@@ -1002,9 +1010,9 @@
 }
 
 .tbc-page-end-sentinel {
-  display: inline-block;
-  width: 1px;
-  height: 1px;
+  display: block;
+  width: 100%;
+  height: 2px;
   opacity: 0;
   pointer-events: none;
 }

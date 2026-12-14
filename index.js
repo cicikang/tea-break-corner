@@ -3,7 +3,7 @@
 
   const PLUGIN_ID = 'tea-break-corner';
   const PLUGIN_NAME = '茶歇角';
-  const PLUGIN_VERSION = '1.1.11';
+  const PLUGIN_VERSION = '1.1.12';
   const STORAGE_KEY = 'tbc_state_v1';
   const IDB_NAME = 'tbc_novel_cache_v1';
   const IDB_STORE = 'novels';
@@ -16,6 +16,11 @@
   const EXT_PANEL_ID = 'tbc-ext-settings-panel';
 
   const CHANGELOG = [
+    {
+      version: '1.1.12',
+      date: '2026-12-13',
+      notes: '杜绝阅读滑动卡顿与 1-2 秒空白屏并修复章末加载不全：移除正文滑动/翻页时的毛玻璃动态开关抖动（仅保留在拖动/缩放浮窗时降载）；正文区启用独立 GPU 合成滚动层与屏外段落跳过绘制；收紧长章自动切片至 4500 字；修正左右翻页总页数计算防止章末截断；上下连读默认预加载下一章并提前 1.5 屏续接。',
+    },
     {
       version: '1.1.11',
       date: '2026-12-13',
@@ -863,7 +868,36 @@
   const CHAPTER_HEADING_RE = /^(?:第\s*[零〇一二三四五六七八九十百千万两0-9]+\s*[章节回卷集幕部篇](?:[\s　:：\-—·.,，、].*)?|(?:楔子|序章|序言|序幕|引子|前言|尾声|终章|后记|番外|外传)(?:[\s　:：\-—·.,，、].*)?|(?:Chapter|CHAPTER|Prologue|Epilogue)\s*[0-9IVXivx]+(?:[\s:：\-—.].*)?)$/;
 
   function sliceLongBlock(title, rawText, chunkTarget) {
-    const lines = rawText.split('\n');
+    const rawLines = rawText.split('\n');
+    const lines = [];
+    const maxLineLen = Math.max(1200, Math.round(chunkTarget * 0.85));
+    for (let i = 0; i < rawLines.length; i++) {
+      const ln = rawLines[i];
+      if (ln.length <= maxLineLen) {
+        lines.push(ln);
+      } else {
+        let pos = 0;
+        while (pos < ln.length) {
+          let end = Math.min(ln.length, pos + maxLineLen);
+          if (end < ln.length) {
+            const slice = ln.slice(pos, end);
+            const puncIdx = Math.max(
+              slice.lastIndexOf('。'),
+              slice.lastIndexOf('！'),
+              slice.lastIndexOf('？'),
+              slice.lastIndexOf('”'),
+              slice.lastIndexOf('；')
+            );
+            if (puncIdx > Math.floor(maxLineLen * 0.45)) {
+              end = pos + puncIdx + 1;
+            }
+          }
+          lines.push(ln.slice(pos, end));
+          pos = end;
+        }
+      }
+    }
+
     const chunks = [];
     let buf = [];
     let len = 0;
@@ -927,8 +961,8 @@
     }
 
     const finalChapters = [];
-    const CHUNK_TARGET = 6000;
-    const SPLIT_THRESHOLD = 15000;
+    const CHUNK_TARGET = 3000;
+    const SPLIT_THRESHOLD = 4500;
 
     if (rawChapters.length === 1 && !rawChapters[0].title) {
       const parts = sliceLongBlock('', rawChapters[0].content, CHUNK_TARGET);
@@ -2318,31 +2352,45 @@
     if (lastIdx >= runtime.chapters.length - 1) return;
 
     const distToBottom = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
-    const threshold = Math.max(260, Math.round(scrollEl.clientHeight * 0.65));
+    const threshold = Math.max(520, Math.round(scrollEl.clientHeight * 1.5));
     if (distToBottom > threshold) return;
 
     const nextIdx = lastIdx + 1;
     const sec = buildChapterSectionElement(nextIdx, true);
     scrollEl.appendChild(sec);
     runtime.loadedChapters.push(nextIdx);
+  }
 
-    // 防止长时间连续下滑导致节点过多卡顿：超过 5 章时安全裁掉已完全滚出视口上方的最早章节
-    if (runtime.loadedChapters.length > 5) {
-      const firstSec = scrollEl.querySelector('.tbc-chapter-section[data-ch-idx="' + runtime.loadedChapters[0] + '"]');
-      if (firstSec) {
+  function trimOldChaptersInScroll(scrollEl) {
+    if (!scrollEl || runtime.scrollTrimming || runtime.loadedChapters.length <= 8) return;
+    runtime.scrollTrimming = true;
+    try {
+      let trimmedAny = false;
+      while (runtime.loadedChapters.length > 8) {
+        const firstIdx = runtime.loadedChapters[0];
+        const firstSec = scrollEl.querySelector('.tbc-chapter-section[data-ch-idx="' + firstIdx + '"]');
+        if (!firstSec) {
+          runtime.loadedChapters.shift();
+          continue;
+        }
         const secBottom = firstSec.offsetTop + firstSec.offsetHeight;
-        if (secBottom < scrollEl.scrollTop - 120) {
-          runtime.scrollTrimming = true;
+        if (secBottom < scrollEl.scrollTop - 240) {
           const prevScrollTop = scrollEl.scrollTop;
           const prevScrollHeight = scrollEl.scrollHeight;
           firstSec.parentNode.removeChild(firstSec);
           runtime.loadedChapters.shift();
-          refreshScrollPrevButton();
+          trimmedAny = true;
           const diff = prevScrollHeight - scrollEl.scrollHeight;
           scrollEl.scrollTop = Math.max(0, prevScrollTop - diff);
-          runtime.scrollTrimming = false;
+        } else {
+          break;
         }
       }
+      if (trimmedAny) {
+        refreshScrollPrevButton();
+      }
+    } finally {
+      runtime.scrollTrimming = false;
     }
   }
 
@@ -2392,6 +2440,13 @@
     const sec = buildChapterSectionElement(idx, false);
     scrollEl.appendChild(sec);
 
+    // 预加载下一章到 DOM 底部，滑到章末直接无缝衔接零等待
+    if (idx + 1 < runtime.chapters.length) {
+      const nextSec = buildChapterSectionElement(idx + 1, true);
+      scrollEl.appendChild(nextSec);
+      runtime.loadedChapters.push(idx + 1);
+    }
+
     const ratio = clamp(Number(restoreScrollRatio) || 0, 0, 1);
     const pct = calcBookPercent(idx, ratio);
     book.chapterIndex = idx;
@@ -2414,7 +2469,7 @@
       } else {
         scrollEl.scrollTop = 0;
       }
-      // 如果本章内容较短（不足一屏），直接自动把下一章也续接出来
+      // 若连续两章仍较短，继续预接再下一章
       maybeAppendNextChapterInScroll();
     });
   }
@@ -2443,7 +2498,7 @@
     track.style.columnWidth = w + 'px';
     track.style.columnGap = gap + 'px';
 
-    // 计算真实页数：结合末尾锚点与 scrollWidth 避免多出空白尾页
+    // 计算真实页数：取实际内容总宽度与末尾锚点的最大值，绝不截断章末段落
     const trackRect = track.getBoundingClientRect();
     const sentinel = track.querySelector('.tbc-page-end-sentinel');
     let countBySentinel = 1;
@@ -2454,8 +2509,8 @@
         countBySentinel = Math.max(1, Math.ceil((endOffset - 2) / step));
       }
     }
-    const countByScroll = Math.max(1, Math.round((track.scrollWidth + gap) / step));
-    const pageCount = Math.max(1, Math.min(countByScroll, countBySentinel));
+    const countByScroll = Math.max(1, Math.ceil((track.scrollWidth + gap - 2) / step));
+    const pageCount = Math.max(1, Math.max(countByScroll, countBySentinel));
 
     runtime.pageStep = step;
     runtime.pageCount = pageCount;
@@ -2502,10 +2557,6 @@
       return;
     }
 
-    if (animate) {
-      beginInteraction();
-      endInteractionSoon(240);
-    }
     runtime.pageIdx = nextPageIdx;
     track.classList.toggle('tbc-page-anim', Boolean(animate));
     track.style.transform = 'translate3d(' + (-nextPageIdx * runtime.pageStep) + 'px, 0, 0)';
@@ -2644,6 +2695,7 @@
       }
     }
 
+    trimOldChaptersInScroll(scrollEl);
     persistState(Boolean(immediate));
   }
 
@@ -3540,8 +3592,6 @@
     const scrollEl = document.getElementById('tbc-reader-scroll');
     if (scrollEl) {
       scrollEl.addEventListener('scroll', () => {
-        beginInteraction();
-        endInteractionSoon(240);
         if (state.readMode === 'scroll' && !runtime.scrollAppendRafPending) {
           runtime.scrollAppendRafPending = true;
           requestAnimationFrame(() => {
@@ -3604,7 +3654,6 @@
             return;
           }
           sw.dragging = true;
-          beginInteraction();
         }
         if (sw.dragging) {
           const track = document.getElementById('tbc-page-track');
@@ -3658,7 +3707,6 @@
       scrollEl.addEventListener('pointercancel', () => {
         if (runtime.pageSwipe && runtime.pageSwipe.dragging) {
           goToPage(runtime.pageIdx, true);
-          endInteractionSoon(220);
         }
         runtime.pageSwipe = null;
       });
